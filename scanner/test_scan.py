@@ -235,7 +235,7 @@ class StatusAndModeTests(unittest.TestCase):
         self.assertIsNotNone(record)
         self.assertEqual(record["ip"], "127.0.0.1")
         self.assertEqual(record["port"], mock.port)
-        self.assertEqual(record["version"], "Paper 1.21.4")
+        self.assertEqual(record["version"], "1.21.4")
         self.assertEqual(record["players_online"], 5)
         self.assertEqual(record["players_max"], 20)
         self.assertEqual(record["players_sample"], ["Alice", "Bob", "Carol"])
