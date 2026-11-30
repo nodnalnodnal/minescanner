@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a0e13" />
+    <meta
+      name="description"
+      content="How The MineScanner works: discovery, status pings, login probes, what a listing stores, and what the project deliberately does not collect."
+    />
+    <title>About — The MineScanner</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230a0e13'/%3E%3Crect x='1' y='1' width='14' height='14' fill='%235d9c3f'/%3E%3Crect x='1' y='10' width='14' height='5' fill='%238a5a32'/%3E%3Crect x='1' y='1' width='14' height='1' fill='%238fc45b'/%3E%3Crect x='1' y='1' width='1' height='14' fill='%238fc45b'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Code+Pro:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body data-page="about">
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="index.html" aria-label="The MineScanner home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="34" height="34">
+              <rect width="32" height="32" fill="#111a12" />
+              <rect x="2" y="2" width="28" height="28" fill="#5d9c3f" />
+              <rect x="2" y="20" width="28" height="10" fill="#8a5a32" />
+              <rect x="2" y="2" width="28" height="3" fill="#8fc45b" />
+              <rect x="2" y="2" width="3" height="28" fill="#8fc45b" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">The MineScanner</span>
+            <span class="brand-tag">Minecraft server index</span>
+          </span>
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="index.html">Home</a>
+          <a href="search.html">Search</a>
+          <a href="rankings.html">Rankings</a>
+          <a href="about.html" aria-current="page">About</a>
+        </nav>
+        <p class="last-updated" id="last-updated">Loading scan data…</p>
+      </div>
+    </header>
+
+    <div id="example-banner" class="banner banner-warning" hidden role="status">
+      <div class="container">
+        <strong>Example data.</strong>
+        These listings use documentation IP addresses (RFC 5737) and are fictional samples for
+        development only — not real scan results. Do not try to connect to them.
+      </div>
+    </div>
+
+    <div id="load-error" class="banner banner-error" hidden role="alert"></div>
+
+    <main class="container page" id="main">
+      <div class="page-head">
+        <p class="eyebrow">About the project</p>
+        <h1>How The MineScanner works</h1>
+        <p class="lede">
+          A small, transparent index of Minecraft servers. Everything here comes from a status ping
+          that any client can make, plus optional discovery from a public server catalogue.
+        </p>
+      </div>
+
+      <section aria-labelledby="pipeline-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Pipeline</p>
+            <h2 id="pipeline-heading">From address to listing</h2>
+          </div>
+          <a class="link-arrow" href="https://github.com/nodnalnodnal/minescanner/tree/main/scanner">Scanner source →</a>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <h3>1. Discover</h3>
+            <p>
+              Addresses come from the public catalogue at minecraft-java-servers.com, from an
+              optional seed list, or from the previous snapshot. No address-space scanning.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>2. Ping</h3>
+            <p>
+              Each address gets a standard Server List Ping: version, MOTD, player counts, the
+              player sample the server advertises, and its favicon.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>3. Probe mode</h3>
+            <p>
+              A single login handshake records whether the server is online-mode or offline-mode,
+              and whether a whitelist stopped the attempt. Nothing is played or modified.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>4. Publish</h3>
+            <p>
+              The scanner writes one JSON snapshot; a scheduled GitHub Actions run commits it when
+              at least one server responded, and Pages serves the static site.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="prose" aria-labelledby="stored-heading">
+        <h2 id="stored-heading">What a listing contains</h2>
+        <p>
+          Each server record holds the address, version, MOTD, players online and maximum, the
+          player names the server chose to advertise in that ping, the favicon, detected software,
+          a country hint when the discovery source supplies one, the mode and whitelist result, and
+          when the server was last seen. The whole snapshot is one file you can download and
+          inspect.
+        </p>
+        <p>
+          Because every field comes from the server's own response, missing or unknown values stay
+          unknown rather than being guessed. Example data is labelled with a banner on every page.
+        </p>
+      </section>
+
+      <section class="prose" aria-labelledby="not-heading">
+        <h2 id="not-heading">What this project deliberately does not do</h2>
+        <ul>
+          <li>
+            <strong>No mass internet scanning.</strong> We do not sweep IPv4 ranges. Addresses come
+            from sources that already publish them.
+          </li>
+          <li>
+            <strong>No bots joining servers.</strong> The mode probe stops at the first login
+            response. It does not spawn a player, gather world data, or stay connected.
+          </li>
+          <li>
+            <strong>No player history or profiles.</strong> The player sample shown on a server page
+            is that server's current advertisement from one scan. There is no playtime history, no
+            per-player page, and no matching of usernames across servers or external accounts.
+          </li>
+          <li>
+            <strong>No accounts and no tracking.</strong> The site has no sign-in, no analytics
+            scripts and no cookies.
+          </li>
+        </ul>
+        <p>
+          Other public scanners have shown both how useful this data can be and where it leads when
+          it becomes a people-tracking or mass-scanning operation: abuse complaints from network
+          operators, enforcement actions against servers that never asked to be indexed, and
+          projects shut down under the weight of it. This index stays on the server side of that
+          line.
+        </p>
+      </section>
+
+      <section class="prose" aria-labelledby="fresh-heading">
+        <h2 id="fresh-heading">Freshness, limits and corrections</h2>
+        <p>
+          The scheduled workflow refreshes the snapshot; the header on every page shows exactly when
+          the current file was generated. Servers that stop responding drop out of the next
+          successful scan, and the scanner refuses to publish an empty snapshot unless it is told
+          to, so a network failure cannot blank the index.
+        </p>
+        <p>
+          Detection is best-effort. Whitelist and mode come from a single login probe, software is
+          read from what the server advertises, and country is only as good as the discovery
+          source's hint. If you run a server and want a listing corrected or removed, open an issue
+          on the repository.
+        </p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          The MineScanner is a non-profit project that scans and publishes Minecraft server
+          listings for the public. Not affiliated with Mojang Studios or Microsoft. Listings are
+          provided as-is.
+        </p>
+        <p class="footer-links">
+          <a href="index.html">Home</a>
+          <span aria-hidden="true">·</span>
+          <a href="search.html">Search</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/nodnalnodnal/minescanner">Source</a>
+        </p>
+      </div>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script src="assets/app.js" defer></script>
+  </body>
+</html>

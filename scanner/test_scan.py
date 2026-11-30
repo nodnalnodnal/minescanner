@@ -31,7 +31,17 @@ import scan  # noqa: E402
 
 OFFLINE_STATUS = {
     "version": {"name": "Paper 1.21.4", "protocol": 767},
-    "players": {"online": 5, "max": 20},
+    "players": {
+        "online": 5,
+        "max": 20,
+        "sample": [
+            {"id": "uuid", "name": "Alice"},
+            {"name": "Bob"},
+            {"name": "Alice"},
+            {"name": "   "},
+            "Carol",
+        ],
+    },
     "description": {
         "text": "Hello",
         "color": "#33ff66",
@@ -228,6 +238,7 @@ class StatusAndModeTests(unittest.TestCase):
         self.assertEqual(record["version"], "Paper 1.21.4")
         self.assertEqual(record["players_online"], 5)
         self.assertEqual(record["players_max"], 20)
+        self.assertEqual(record["players_sample"], ["Alice", "Bob", "Carol"])
         self.assertIs(record["cracked"], True)
         self.assertEqual(record["software"], "Paper")
         self.assertTrue(record["favicon"].startswith("data:image/png;base64,"))

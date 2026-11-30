@@ -43,6 +43,7 @@ DEFAULT_OUTPUT_DIR = "data"
 MAX_CONCURRENCY = 256
 MAX_PACKET_BYTES = 2 * 1024 * 1024
 MAX_FAVICON_BYTES = 1_000_000
+MAX_PLAYER_SAMPLE = 50
 # Audit warns below this protocol level (765 is Minecraft 1.20.4).
 DEFAULT_MIN_AUDIT_PROTOCOL = 765
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -363,6 +364,27 @@ def flatten_motd(description):
     return text
 
 
+def clean_player_names(sample):
+    """Names the server itself advertised in its status response.
+
+    Only a current snapshot is kept: no history and no cross-server identity.
+    """
+    names = []
+    if not isinstance(sample, list):
+        return names
+    for entry in sample:
+        name = entry.get("name") if isinstance(entry, dict) else entry
+        if not isinstance(name, str):
+            continue
+        name = " ".join(name.split())
+        if not name or len(name) > 32 or name in names:
+            continue
+        names.append(name)
+        if len(names) >= MAX_PLAYER_SAMPLE:
+            break
+    return names
+
+
 def as_int(value):
     if isinstance(value, bool):
         return None
@@ -600,6 +622,9 @@ def scan_target(host, port, args, scanned_at, hints=None):
         record["players_online"] = online
     if maximum is not None:
         record["players_max"] = maximum
+    sample = clean_player_names(players.get("sample"))
+    if sample:
+        record["players_sample"] = sample
 
     if not args.no_mode_detection:
         protocol = as_int(version.get("protocol"))

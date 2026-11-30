@@ -55,6 +55,7 @@ A raw array of servers (with no wrapper object) is also accepted, but the wrappe
 | `motd` | string (or a simple chat component object with `text` / `extra`) | No | Message of the day. Legacy `§` (and `&`) color/format codes are rendered as colors; `§x§R§R§G§G§B§B` hex codes are supported. Codes are never interpreted as HTML — the page builds safe DOM nodes only. |
 | `players_online` | number | No | Current player count. |
 | `players_max` | number | No | Slot cap. |
+| `players_sample` | array of strings | No | Up to 50 usernames the server itself advertised in its status response for this scan. Shown as a current snapshot only; no history or player profiles are stored. |
 | `cracked` | boolean | No | `true` if the server is offline-mode (often called “cracked”). `false` if online-mode. Omit if unknown. |
 | `whitelisted` | boolean | No | `true` if a whitelist is enabled. Omit if unknown. |
 | `software` | string | No | Server software, e.g. `Vanilla`, `Paper`, `Spigot`, `Purpur`, `Forge`, `Fabric`, `NeoForge`, `Quilt`, `Folia`, `Velocity`, `BungeeCord`. The alias `modded` is also read if `software` is missing. |
@@ -251,6 +252,9 @@ The site is four static pages sharing one stylesheet and one script:
 - **Search** (`search.html`) — the full filter set. Search matches IP, port, MOTD (color codes stripped), version, software and country. Filters cover offline/online mode, whitelist, software, version, country, “has players online,” and min/max online players. Sort by players online, player capacity, last seen or IP, in either direction. Press `/` to focus the box.
 - **Server pages** (`server.html?address=host:port`) — every listing has a page with its favicon, MOTD, full status, copy button, and other servers running the same software.
 - **Rankings** (`rankings.html`) — most players online, biggest player caps, and most recently seen, each linking to the server pages.
+- **About** (`about.html`) — what the scanner does, the pipeline, and exactly what is and is not stored.
+
+Server pages can also show the player names a server advertised in its own public status response for that scan. That is a current snapshot only: the project keeps no player history, no player profiles and no cross-server identity matching.
 
 **Copy IP** copies `ip:port` to the clipboard. Search state lives in the **URL query string**, so a view can be bookmarked or shared. Parameters: `q`, `cracked`, `whitelisted`, `software`, `version`, `country`, `online`, `min_players`, `max_players`, `sort` (`players`, `capacity`, `last_seen`, `ip`), `order`, `page`.
 
@@ -261,6 +265,7 @@ index.html           # Home: stats, spotlights, features
 search.html          # Filterable server search
 server.html          # Per-server detail page (?address=host:port)
 rankings.html        # Leaderboards
+about.html           # What the scanner does and what it stores
 assets/style.css     # Theme
 assets/app.js        # Shared data loading, MOTD rendering, page controllers
 data/servers.json    # Scan snapshot (written by scanner/scan.py)

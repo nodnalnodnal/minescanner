@@ -365,6 +365,15 @@
     var lastSeenMs = lastSeen ? Date.parse(lastSeen) : NaN;
     var cracked = typeof record.cracked === "boolean" ? record.cracked : null;
     var whitelisted = typeof record.whitelisted === "boolean" ? record.whitelisted : null;
+    var sample = [];
+    if (Array.isArray(record.players_sample)) {
+      record.players_sample.forEach(function (name) {
+        if (typeof name !== "string") return;
+        var cleaned = name.trim();
+        if (!cleaned || cleaned.length > 32 || sample.indexOf(cleaned) !== -1) return;
+        sample.push(cleaned);
+      });
+    }
     var address = ip ? (port != null ? ip + ":" + port : ip) : "";
     var haystack = [ip, port != null ? String(port) : "", address, stripMotd(motd), version, software, country]
       .join(" ")
@@ -378,6 +387,7 @@
       motd: motd,
       playersOnline: online,
       playersMax: maximum,
+      playersSample: sample.slice(0, 50),
       version: version,
       software: software,
       country: country,
@@ -1263,6 +1273,20 @@
     if (motdBox) {
       motdBox.innerHTML = "";
       motdBox.appendChild(renderMotd(server.motd));
+    }
+
+    var playersSection = $("players-section");
+    var playersList = $("detail-players-list");
+    if (playersSection && playersList) {
+      playersList.innerHTML = "";
+      if (server.playersSample.length) {
+        playersSection.hidden = false;
+        server.playersSample.forEach(function (name) {
+          playersList.appendChild(elem("li", "player-chip", name));
+        });
+      } else {
+        playersSection.hidden = true;
+      }
     }
 
     setText("detail-version", server.version || "Unknown");
