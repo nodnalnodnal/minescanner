@@ -3,171 +3,214 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0b100d" />
+    <meta name="theme-color" content="#0a0e13" />
     <meta
       name="description"
-      content="The MineScanner — a public, searchable index of Minecraft servers. Filter by cracked, whitelist, software, version, and player count."
+      content="The MineScanner — search a public index of Minecraft servers by address, MOTD, version, software, country, players and mode."
     />
     <title>The MineScanner — Minecraft server index</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%231a2218'/%3E%3Crect x='1' y='1' width='14' height='14' fill='%235d9c3f'/%3E%3Crect x='1' y='10' width='14' height='5' fill='%238a5a32'/%3E%3Crect x='1' y='1' width='14' height='1' fill='%238fc45b'/%3E%3Crect x='1' y='1' width='1' height='14' fill='%238fc45b'/%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230a0e13'/%3E%3Crect x='1' y='1' width='14' height='14' fill='%235d9c3f'/%3E%3Crect x='1' y='10' width='14' height='5' fill='%238a5a32'/%3E%3Crect x='1' y='1' width='14' height='1' fill='%238fc45b'/%3E%3Crect x='1' y='1' width='1' height='14' fill='%238fc45b'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Code+Pro:wght@500;600&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Code+Pro:wght@500;600&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="assets/style.css" />
   </head>
-  <body>
-    <a class="skip-link" href="#results">Skip to results</a>
+  <body data-page="home">
+    <a class="skip-link" href="#main">Skip to content</a>
 
     <header class="site-header">
-      <div class="header-inner">
-        <a class="brand" href="./" aria-label="The MineScanner home">
+      <div class="container header-inner">
+        <a class="brand" href="index.html" aria-label="The MineScanner home">
           <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="40" height="40">
-              <rect width="32" height="32" fill="#1a2218" />
+            <svg viewBox="0 0 32 32" width="34" height="34">
+              <rect width="32" height="32" fill="#111a12" />
               <rect x="2" y="2" width="28" height="28" fill="#5d9c3f" />
               <rect x="2" y="20" width="28" height="10" fill="#8a5a32" />
               <rect x="2" y="2" width="28" height="3" fill="#8fc45b" />
               <rect x="2" y="2" width="3" height="28" fill="#8fc45b" />
-              <rect x="18" y="8" width="4" height="16" fill="#c4c0b8" />
-              <rect x="14" y="6" width="12" height="4" fill="#e0b44a" />
             </svg>
           </span>
           <span class="brand-text">
             <span class="brand-name">The MineScanner</span>
-            <span class="brand-tag">A public index of Minecraft servers</span>
+            <span class="brand-tag">Minecraft server index</span>
           </span>
         </a>
+        <nav class="nav" aria-label="Main">
+          <a href="index.html" aria-current="page">Home</a>
+          <a href="search.html">Search</a>
+          <a href="rankings.html">Rankings</a>
+        </nav>
         <p class="last-updated" id="last-updated">Loading scan data…</p>
       </div>
     </header>
 
-    <div
-      id="example-banner"
-      class="example-banner"
-      hidden
-      role="status"
-    >
-      <strong>Example data.</strong>
-      These listings use documentation IP addresses (RFC 5737) and are fictional samples for development only — not real scan results. Do not try to connect to them.
+    <div id="example-banner" class="banner banner-warning" hidden role="status">
+      <div class="container">
+        <strong>Example data.</strong>
+        These listings use documentation IP addresses (RFC 5737) and are fictional samples for
+        development only — not real scan results. Do not try to connect to them.
+      </div>
     </div>
 
-    <div id="load-error" class="load-error" hidden role="alert"></div>
+    <div id="load-error" class="banner banner-error" hidden role="alert"></div>
 
-    <main class="layout">
-      <section class="filters-panel" aria-labelledby="filters-heading">
-        <div class="filters-head">
-          <h2 id="filters-heading">Filters</h2>
-          <button type="button" class="btn btn-quiet" id="clear-filters">
-            Clear all
-          </button>
-        </div>
-
-        <form id="filters-form" class="filters-form" autocomplete="off">
-          <div class="field">
-            <label for="search">Search</label>
+    <main id="main">
+      <section class="hero">
+        <div class="container hero-inner">
+          <p class="eyebrow">Public scan data · No account needed</p>
+          <h1>Find any Minecraft server.</h1>
+          <p class="lede">
+            Search an open index of Minecraft servers by address, MOTD, version, software,
+            country, player count and mode. Every row comes from a live status ping.
+          </p>
+          <form class="hero-search" action="search.html" method="get" role="search">
+            <label class="visually-hidden" for="hero-q">Search servers</label>
             <input
-              type="search"
-              id="search"
+              id="hero-q"
               name="q"
+              type="search"
               placeholder="IP, MOTD, version, software…"
               enterkeyhint="search"
               spellcheck="false"
             />
-            <p class="field-hint">Press <kbd>/</kbd> to focus</p>
-          </div>
+            <button class="btn btn-primary" type="submit">Search servers</button>
+          </form>
+          <p class="hero-hint">
+            Tip: press <kbd>/</kbd> anywhere to search, or start with
+            <a href="search.html?online=1&amp;sort=players">servers with players online</a>.
+          </p>
 
-          <fieldset class="field">
-            <legend>Cracked (offline-mode)</legend>
-            <div class="segmented" role="radiogroup" aria-label="Cracked">
-              <label><input type="radio" name="cracked" value="any" checked /> Any</label>
-              <label><input type="radio" name="cracked" value="yes" /> Yes</label>
-              <label><input type="radio" name="cracked" value="no" /> No</label>
+          <dl class="stat-grid" id="home-stats">
+            <div class="stat">
+              <dt>Servers indexed</dt>
+              <dd id="stat-servers">—</dd>
             </div>
-          </fieldset>
-
-          <fieldset class="field">
-            <legend>Whitelisted</legend>
-            <div class="segmented" role="radiogroup" aria-label="Whitelisted">
-              <label><input type="radio" name="whitelisted" value="any" checked /> Any</label>
-              <label><input type="radio" name="whitelisted" value="yes" /> Yes</label>
-              <label><input type="radio" name="whitelisted" value="no" /> No</label>
+            <div class="stat">
+              <dt>Players online</dt>
+              <dd id="stat-players">—</dd>
             </div>
-          </fieldset>
-
-          <div class="field">
-            <label for="software">Software</label>
-            <select id="software" name="software">
-              <option value="">Any software</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="version">Version</label>
-            <select id="version" name="version">
-              <option value="">Any version</option>
-            </select>
-          </div>
-
-          <div class="field check">
-            <label>
-              <input type="checkbox" id="online-only" name="online" />
-              Has players online
-            </label>
-          </div>
-
-          <div class="field">
-            <label for="min-players">Minimum players online</label>
-            <input
-              type="number"
-              id="min-players"
-              name="min_players"
-              min="0"
-              step="1"
-              inputmode="numeric"
-              placeholder="Any"
-            />
-          </div>
-        </form>
+            <div class="stat">
+              <dt>Offline-mode</dt>
+              <dd id="stat-cracked">—</dd>
+            </div>
+            <div class="stat">
+              <dt>Countries</dt>
+              <dd id="stat-countries">—</dd>
+            </div>
+          </dl>
+        </div>
       </section>
 
-      <section class="results-panel" id="results" tabindex="-1" aria-labelledby="results-heading">
-        <div class="results-toolbar">
-          <h2 id="results-heading" class="visually-hidden">Server results</h2>
-          <p class="results-count" id="results-count" aria-live="polite">Loading…</p>
-          <div class="sort-controls">
-            <label for="sort">Sort by</label>
-            <select id="sort" name="sort">
-              <option value="players">Players online</option>
-              <option value="last_seen">Last seen</option>
-              <option value="ip">IP address</option>
-            </select>
-            <button
-              type="button"
-              class="btn btn-quiet"
-              id="sort-order"
-              aria-label="Sort descending"
-              title="Toggle sort direction"
-            >
-              <span aria-hidden="true" id="sort-order-label">↓</span>
-            </button>
+      <section class="section container" aria-labelledby="spotlight-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">From the latest scan</p>
+            <h2 id="spotlight-heading">Online right now</h2>
+          </div>
+          <a class="link-arrow" href="search.html?online=1&amp;sort=players">Browse all servers →</a>
+        </div>
+        <div class="spotlight-grid" id="spotlight"></div>
+        <p class="empty-note" id="spotlight-empty" hidden>
+          No servers with players online in this snapshot.
+        </p>
+      </section>
+
+      <section class="section container" aria-labelledby="top-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Leaderboard</p>
+            <h2 id="top-heading">Most played</h2>
+          </div>
+          <a class="link-arrow" href="rankings.html">All rankings →</a>
+        </div>
+        <ol class="top-list" id="top-players"></ol>
+      </section>
+
+      <section class="section container" aria-labelledby="features-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Built for looking around</p>
+            <h2 id="features-heading">What you can do here</h2>
           </div>
         </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <h3>Deep search</h3>
+            <p>
+              Match an address, a port, a MOTD fragment, a version, software or country. Search
+              runs over the whole snapshot in your browser, so results are instant.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Filters that combine</h3>
+            <p>
+              Stack offline-mode, whitelist, software, version, country, online-only and player
+              ranges, then sort by players, capacity, last seen or address.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Readable MOTDs</h3>
+            <p>
+              Legacy <code>§</code> colors, hex codes, bold, italics and obfuscated text are
+              rendered as safe DOM nodes — never as raw HTML.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Server pages</h3>
+            <p>
+              Every listing has its own page with the full status, a copy button, and other
+              servers running the same software.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Open data</h3>
+            <p>
+              The whole index is one static <a href="data/servers.json">JSON snapshot</a> produced
+              by the scanner in this repository. No API key, no accounts, no paywall.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Honest labels</h3>
+            <p>
+              Fields the scan could not determine stay unknown instead of being guessed. Example
+              data is clearly marked with a banner.
+            </p>
+          </article>
+        </div>
+      </section>
 
-        <ul class="server-list" id="server-list"></ul>
-
-        <nav class="pagination" id="pagination" aria-label="Results pages"></nav>
+      <section class="cta container">
+        <div class="cta-inner">
+          <div>
+            <h2>Ready to look around?</h2>
+            <p>Search the snapshot, or start from the rankings and drill in.</p>
+          </div>
+          <div class="cta-actions">
+            <a class="btn btn-primary" href="search.html">Search servers</a>
+            <a class="btn" href="rankings.html">View rankings</a>
+          </div>
+        </div>
       </section>
     </main>
 
     <footer class="site-footer">
-      <p>
-        The MineScanner is a non-profit project that scans and publishes Minecraft
-        server listings for the public. Not affiliated with Mojang Studios or Microsoft.
-        Listings are provided as-is.
-      </p>
+      <div class="container footer-inner">
+        <p>
+          The MineScanner is a non-profit project that scans and publishes Minecraft server
+          listings for the public. Not affiliated with Mojang Studios or Microsoft. Listings are
+          provided as-is.
+        </p>
+        <p class="footer-links">
+          <a href="search.html">Search</a>
+          <span aria-hidden="true">·</span>
+          <a href="rankings.html">Rankings</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/nodnalnodnal/minescanner">Source</a>
+        </p>
+      </div>
     </footer>
 
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>

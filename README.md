@@ -245,18 +245,24 @@ python3 -m unittest discover -s scanner
 
 ## Using the site
 
-- **Search** matches IP, port, MOTD (color codes stripped), version, software, and country. Press `/` to focus the box.
-- **Filters** cover cracked, whitelisted, software, version, “has players online,” and a minimum player count.
-- **Sort** by players online, last seen, or IP, in ascending or descending order.
-- **Copy IP** copies `ip:port` to the clipboard.
-- The current search, filters, sort, and page are stored in the **URL query string**, so a view can be bookmarked or shared. Parameters: `q`, `cracked`, `whitelisted`, `software`, `version`, `online`, `min_players`, `sort`, `order`, `page`.
+The site is four static pages sharing one stylesheet and one script:
+
+- **Home** (`index.html`) — snapshot stats, a random spotlight of servers with players online, the most-played list, and a jump-off into search.
+- **Search** (`search.html`) — the full filter set. Search matches IP, port, MOTD (color codes stripped), version, software and country. Filters cover offline/online mode, whitelist, software, version, country, “has players online,” and min/max online players. Sort by players online, player capacity, last seen or IP, in either direction. Press `/` to focus the box.
+- **Server pages** (`server.html?address=host:port`) — every listing has a page with its favicon, MOTD, full status, copy button, and other servers running the same software.
+- **Rankings** (`rankings.html`) — most players online, biggest player caps, and most recently seen, each linking to the server pages.
+
+**Copy IP** copies `ip:port` to the clipboard. Search state lives in the **URL query string**, so a view can be bookmarked or shared. Parameters: `q`, `cracked`, `whitelisted`, `software`, `version`, `country`, `online`, `min_players`, `max_players`, `sort` (`players`, `capacity`, `last_seen`, `ip`), `order`, `page`.
 
 ## Project layout
 
 ```
-index.html           # Page shell
+index.html           # Home: stats, spotlights, features
+search.html          # Filterable server search
+server.html          # Per-server detail page (?address=host:port)
+rankings.html        # Leaderboards
 assets/style.css     # Theme
-assets/app.js        # Search, filters, pagination, MOTD rendering
+assets/app.js        # Shared data loading, MOTD rendering, page controllers
 data/servers.json    # Scan snapshot (written by scanner/scan.py)
 scanner/scan.py      # Server List Ping scanner
 scanner/discover.py  # Address discovery from public catalogues
