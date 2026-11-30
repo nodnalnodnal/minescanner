@@ -29,22 +29,18 @@ jobs:
       - name: Run scanner tests
         run: python3 -m unittest discover -s scanner
 
-      - name: Check for seed addresses
-        id: seeds
-        run: |
-          if grep -qvE '^[[:space:]]*(#|$)' scanner/seeds.txt; then
-            echo "ready=1" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=0" >> "$GITHUB_OUTPUT"
-            echo "::warning::scanner/seeds.txt has no active addresses; skipping the scan."
-          fi
-
-      - name: Scan servers
+      - name: Discover and scan servers
         id: scan
-        if: steps.seeds.outputs.ready == '1'
         run: |
           set +e
-          python3 scanner/scan.py --seeds scanner/seeds.txt --timeout 8 --concurrency 24 --quiet
+          python3 scanner/scan.py \
+            --discover minecraft-java-servers \
+            --rescan data/servers.json \
+            --discover-limit 1200 \
+            --limit 1500 \
+            --timeout 6 \
+            --concurrency 32 \
+            --quiet
           code=$?
           set -e
           if [ "$code" -eq 0 ]; then

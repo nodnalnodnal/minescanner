@@ -110,15 +110,16 @@ When publishing real data:
 
 ## Running the included scanner
 
-`scanner/scan.py` performs the scan described above: it reads a seed list,
-performs a Minecraft Server List Ping against each address, works out the fields
-the site displays, and atomically rewrites `data/servers.json`. It uses only the
-Python 3 standard library (3.8+), so there is nothing to install.
+`scanner/scan.py` performs the scan described above: it gathers addresses from
+a discovery source and/or a seed list, performs a Minecraft Server List Ping
+against each one, works out the fields the site displays, and atomically
+rewrites `data/servers.json`. It uses only the Python 3 standard library (3.8+),
+so there is nothing to install.
 
 A scheduled GitHub Actions workflow (`.github/workflows/scan.yml`) runs the same
-scan every six hours on the default branch and commits `data/servers.json` only
-when at least one server responded. It needs active addresses in
-`scanner/seeds.txt`; with none, it logs a warning and leaves the snapshot alone.
+scan every six hours on the default branch. It discovers servers from the public
+catalogue, rescans the addresses already in `data/servers.json`, and commits the
+result only when at least one server responded.
 
 ```bash
 python3 scanner/scan.py --seeds scanner/seeds.txt
@@ -136,6 +137,9 @@ Options:
 | `--concurrency N` | `32` | Parallel scans, capped at 256. |
 | `--protocol N` | `767` | Protocol number sent in the status handshake. |
 | `--limit N` | no limit | Scan only the first N addresses (useful for testing). |
+| `--discover SOURCE` | off | Find addresses from a public source (`minecraft-java-servers`); repeatable. |
+| `--discover-limit N` | `500` | Maximum addresses to take from discovery. |
+| `--discover-timeout SECONDS` | `20` | Timeout for discovery requests. |
 | `--allow-empty` | off | Write the snapshot even when no server responded. |
 | `--no-mode-detection` | off | Skip the login probe, leaving cracked/online-mode unknown. |
 | `--probe-name NAME` | `MineScanProbe` | Username sent by the login probe. |
@@ -158,6 +162,27 @@ problem — handy for CI.
 want to scan there, or pass `--seed`/`--rescan` instead. Only scan servers you
 are allowed to probe. SRV records are not followed: if a server only exists as
 an SRV target, list the target host and port explicitly.
+
+### Discovery
+
+`--discover minecraft-java-servers` pulls server addresses from the public
+catalogue at [minecraft-java-servers.com](https://minecraft-java-servers.com/api)
+(no key required; its anonymous limit is 25 requests per hour, and a full pull
+is only a few pages of up to 500 entries). Only addresses — and occasionally a
+country or software hint — come from the catalogue. Every server is still
+pinged here, so MOTD, players, version, software and cracked/online-mode always
+reflect the live server; a hint is used only when the ping cannot determine the
+value.
+
+Discovered addresses are merged with your seed list and with `--rescan`, so the
+index accumulates and keeps servers that a later catalogue page drops.
+`--discover-limit` caps how many come from discovery, and `--limit` caps the
+total scanned per run. Favicons dominate the snapshot size, so a few thousand
+listings can reach several megabytes.
+
+```bash
+python3 scanner/scan.py --discover minecraft-java-servers --rescan data/servers.json
+```
 
 ### Tests
 
@@ -203,8 +228,10 @@ assets/style.css     # Theme
 assets/app.js        # Search, filters, pagination, MOTD rendering
 data/servers.json    # Scan snapshot (written by scanner/scan.py)
 scanner/scan.py      # Server List Ping scanner
+scanner/discover.py  # Address discovery from public catalogues
 scanner/test_scan.py # Protocol tests against mock servers
-scanner/seeds.txt    # Addresses to scan
+scanner/test_discover.py # Discovery tests against a fake catalogue
+scanner/seeds.txt    # Extra addresses to scan
 .nojekyll            # Disable Jekyll on GitHub Pages
 README.md            # This file
 ```

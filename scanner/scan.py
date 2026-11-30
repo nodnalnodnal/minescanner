@@ -7,9 +7,10 @@ online-mode from offline-mode ("cracked") servers, and writes the snapshot in
 the schema documented in README.md. It uses only the Python 3 standard library.
 
 Examples:
+    python3 scanner/scan.py --discover minecraft-java-servers
     python3 scanner/scan.py --seeds scanner/seeds.txt
     python3 scanner/scan.py --seed play.example.com --seed 198.51.100.10:25566
-    python3 scanner/scan.py --rescan data/servers.json --timeout 8
+    python3 scanner/scan.py --discover minecraft-java-servers --rescan data/servers.json --timeout 8
 
 Seed files hold one address per line: ``host``, ``host:port``, or
 ``[ipv6]:port``. Blank lines and ``#`` comments are ignored.
@@ -31,6 +32,8 @@ import sys
 import tempfile
 import zlib
 from datetime import datetime, timezone
+
+import discover
 
 DEFAULT_PORT = 25565
 DEFAULT_PROTOCOL = 767  # 1.21; only used for the status handshake
@@ -451,11 +454,11 @@ def format_target(host, port):
 
 
 def collect_targets(args):
-    targets = []
+    collected = []
     errors = []
 
     seed_paths = list(args.seeds or [])
-    if not seed_paths and not args.seed and not args.rescan:
+    if not seed_paths and not args.seed and not args.rescan and not args.discover:
         default = os.path.join(SCRIPT_DIR, "seeds.txt")
         if os.path.exists(default):
             seed_paths.append(default)
@@ -474,7 +477,7 @@ def collect_targets(args):
                 errors.append("%s:%d: %s" % (path, lineno, exc))
                 continue
             if target:
-                targets.append(target)
+                collected.append((target[0], target[1], {}))
 
     for raw in args.seed or []:
         try:
@@ -483,7 +486,33 @@ def collect_targets(args):
             errors.append("--seed %r: %s" % (raw, exc))
             continue
         if target:
-            targets.append(target)
+            collected.append((target[0], target[1], {}))
+
+    budget = max(0, args.discover_limit)
+    for source in args.discover or []:
+        if budget <= 0:
+            break
+        try:
+            addresses = discover.discover(source, budget, args.discover_timeout)
+        except discover.DiscoveryError as exc:
+            errors.append("discovery via %s: %s" % (source, exc))
+            continue
+        for address in addresses:
+            collected.append(
+                (
+                    address.host,
+                    address.port,
+                    {"country": address.country, "software": address.software},
+                )
+            )
+        budget -= len(addresses)
+        if not args.quiet and addresses:
+            print(
+                "discovered %d address(es) via %s" % (len(addresses), source),
+                file=sys.stderr,
+            )
+        if not addresses:
+            errors.append("discovery via %s returned no addresses" % source)
 
     if args.rescan:
         try:
@@ -502,19 +531,24 @@ def collect_targets(args):
                     continue
                 port = as_int(entry.get("port")) or DEFAULT_PORT
                 if 1 <= port <= 65535:
-                    targets.append((host.strip(), port))
+                    collected.append((host.strip(), port, {}))
         elif data is not None:
             errors.append("%s: no servers array" % args.rescan)
 
-    seen = set()
-    unique = []
-    for host, port in targets:
+    merged = {}
+    order = []
+    for host, port, hints in collected:
         key = (host.lower(), port)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append((host, port))
-    return unique, errors
+        if key not in merged:
+            merged[key] = {"country": "", "software": ""}
+            order.append((key, host, port))
+        for field in ("country", "software"):
+            value = (hints or {}).get(field)
+            if value and not merged[key][field]:
+                merged[key][field] = value
+
+    targets = [(host, port, merged[key]) for key, host, port in order]
+    return targets, errors
 
 
 # ---------------------------------------------------------------------------
@@ -526,8 +560,12 @@ def utc_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
-def scan_target(host, port, args, scanned_at):
-    """Return (record, None) for a responsive server, else (None, error)."""
+def scan_target(host, port, args, scanned_at, hints=None):
+    """Return (record, None) for a responsive server, else (None, error).
+
+    ``hints`` may carry ``country``/``software`` values from a discovery
+    source; they are used only where the live ping cannot determine the value.
+    """
     try:
         status = fetch_status(host, port, args.protocol, args.timeout)
     except (OSError, McError, ValueError) as exc:
@@ -582,8 +620,14 @@ def scan_target(host, port, args, scanned_at):
             record["cracked"] = True
 
     software = detect_software(status, version_name)
+    if not software and hints:
+        software = hints.get("software") or ""
     if software:
         record["software"] = software
+
+    country = (hints or {}).get("country") or ""
+    if country:
+        record["country"] = country
 
     favicon = sanitize_favicon(status.get("favicon"))
     if favicon:
@@ -650,6 +694,29 @@ def build_parser():
         "--rescan",
         metavar="PATH",
         help="read addresses from an existing JSON snapshot before scanning",
+    )
+    parser.add_argument(
+        "--discover",
+        action="append",
+        metavar="SOURCE",
+        help=(
+            "discover addresses from a public source (available: %s; "
+            "repeatable)" % ", ".join(discover.SOURCES)
+        ),
+    )
+    parser.add_argument(
+        "--discover-limit",
+        type=int,
+        default=500,
+        metavar="N",
+        help="maximum addresses to take from discovery (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--discover-timeout",
+        type=float,
+        default=20.0,
+        metavar="SECONDS",
+        help="timeout for discovery requests (default: %(default)s)",
     )
     parser.add_argument(
         "--output",
@@ -724,6 +791,10 @@ def main(argv=None):
         parser.error("--timeout must be greater than zero")
     if args.limit < 0:
         parser.error("--limit cannot be negative")
+    if args.discover_limit < 0:
+        parser.error("--discover-limit cannot be negative")
+    if args.discover_timeout <= 0:
+        parser.error("--discover-timeout must be greater than zero")
     if not 1 <= args.protocol <= 10000:
         parser.error("--protocol is out of range")
 
@@ -736,8 +807,9 @@ def main(argv=None):
 
     if not targets:
         print(
-            "error: no addresses to scan; add one per line to scanner/seeds.txt "
-            "or pass --seed HOST[:PORT]",
+            "error: no addresses to scan; pass --discover \n"
+            "minecraft-java-servers, add addresses to scanner/seeds.txt, or use "
+            "--seed HOST[:PORT]",
             file=sys.stderr,
         )
         return 2
@@ -752,8 +824,8 @@ def main(argv=None):
         max_workers=min(args.concurrency, MAX_CONCURRENCY)
     ) as pool:
         futures = [
-            pool.submit(scan_target, host, port, args, scanned_at)
-            for host, port in targets
+            pool.submit(scan_target, host, port, args, scanned_at, hints)
+            for host, port, hints in targets
         ]
         for future in concurrent.futures.as_completed(futures):
             record, error = future.result()

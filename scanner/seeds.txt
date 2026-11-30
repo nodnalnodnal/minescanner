@@ -1,5 +1,9 @@
 # The MineScanner seed list
 #
+# The scheduled workflow finds servers automatically with
+# --discover minecraft-java-servers. Use this file for extra addresses you
+# always want scanned (for example your own server or a community list).
+#
 # One server address per line. Accepted forms:
 #
 #   play.example.com            # default port, 25565

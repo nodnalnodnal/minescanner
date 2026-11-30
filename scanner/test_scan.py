@@ -23,6 +23,7 @@ import tempfile
 import threading
 import unittest
 import zlib
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -276,6 +277,31 @@ class StatusAndModeTests(unittest.TestCase):
         self.assertIsNone(record)
         self.assertIn("127.0.0.1", error)
 
+    def test_discovery_hints_fill_country_and_software(self):
+        with MockMinecraftServer("online") as mock_server:
+            record, _error = scan.scan_target(
+                "127.0.0.1",
+                mock_server.port,
+                self.scan_args(),
+                scan.utc_now(),
+                {"country": "US", "software": "Fabric"},
+            )
+
+        self.assertEqual(record["country"], "US")
+        self.assertEqual(record["software"], "Fabric")
+
+    def test_ping_software_beats_hint(self):
+        with MockMinecraftServer("offline") as mock_server:
+            record, _error = scan.scan_target(
+                "127.0.0.1",
+                mock_server.port,
+                self.scan_args(),
+                scan.utc_now(),
+                {"software": "Fabric"},
+            )
+
+        self.assertEqual(record["software"], "Paper")
+
 
 class ChatAndTargetTests(unittest.TestCase):
     def test_chat_component_flattening(self):
@@ -388,6 +414,34 @@ class EmptyScanGuardTests(unittest.TestCase):
                 payload = json.load(handle)
             self.assertEqual(len(payload["servers"]), 1)
             self.assertIs(payload["servers"][0]["cracked"], True)
+
+
+class DiscoveryMergeTests(unittest.TestCase):
+    def test_dedupes_and_keeps_hints(self):
+        args = scan.build_parser().parse_args(
+            [
+                "--seed",
+                "a.example.com:25565",
+                "--discover",
+                "fake",
+                "--discover-limit",
+                "5",
+                "--quiet",
+            ]
+        )
+        fake = [
+            scan.discover.Address("a.example.com", 25565, "US", "Paper"),
+            scan.discover.Address("b.example.com", 25566, "DE", "Fabric"),
+        ]
+        with mock.patch.object(scan.discover, "discover", return_value=fake):
+            targets, errors = scan.collect_targets(args)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(targets), 2)
+        merged = {(host, port): hints for host, port, hints in targets}
+        self.assertEqual(merged[("a.example.com", 25565)]["country"], "US")
+        self.assertEqual(merged[("a.example.com", 25565)]["software"], "Paper")
+        self.assertEqual(merged[("b.example.com", 25566)]["software"], "Fabric")
 
 
 if __name__ == "__main__":
