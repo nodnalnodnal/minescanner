@@ -6,7 +6,7 @@
   var SEARCH_DEBOUNCE_MS = 180;
   var TOAST_MS = 1800;
 
-  var data = { all: [], generatedAt: null, example: false };
+  var data = { all: [], players: {}, playerNames: [], generatedAt: null, example: false };
 
   var searchState = {
     query: "",
@@ -14,6 +14,7 @@
     whitelisted: "any",
     software: "",
     version: "",
+    category: "",
     country: "",
     onlineOnly: false,
     minPlayers: null,
@@ -45,6 +46,45 @@
     e: "#ffff55",
     f: "#ffffff",
   };
+
+  /* Server categories guessed from a server's MOTD (mcscan-style categories).
+   * First keyword match wins; offline-mode servers fall back to "cracked". */
+  var CATEGORY_KEYWORDS = [
+    { key: "skyblock", terms: ["skyblock", "sky block"] },
+    { key: "prison", terms: ["prison"] },
+    { key: "pvp", terms: ["pvp", "player vs player"] },
+    { key: "bedwars", terms: ["bedwars", "bed wars", "bed-war"] },
+    { key: "lifesteal", terms: ["lifesteal", "life steal"] },
+    { key: "factions", terms: ["factions"] },
+    { key: "anarchy", terms: ["anarchy"] },
+    { key: "survival", terms: ["survival", "smp", "semi-vanilla"] },
+    { key: "modded", terms: ["modded", "mods", "forge", "fabric", "neoforge", "quilt"] },
+  ];
+
+  var CATEGORY_LABELS = {
+    skyblock: "Skyblock",
+    prison: "Prison",
+    pvp: "PvP",
+    bedwars: "Bed Wars",
+    lifesteal: "Lifesteal",
+    factions: "Factions",
+    anarchy: "Anarchy",
+    survival: "Survival",
+    modded: "Modded",
+    cracked: "Offline-mode (cracked)",
+  };
+
+  function serverCategory(server) {
+    var motd = stripMotd(server.motd || "").toLowerCase();
+    for (var i = 0; i < CATEGORY_KEYWORDS.length; i++) {
+      var cat = CATEGORY_KEYWORDS[i];
+      for (var j = 0; j < cat.terms.length; j++) {
+        if (cat.terms[j] && motd.indexOf(cat.terms[j]) !== -1) return cat.key;
+      }
+    }
+    if (server.cracked === true) return "cracked";
+    return "";
+  }
 
   /* ------------------------------------------------------------------ */
   /* DOM helpers                                                         */
@@ -395,9 +435,30 @@
       lastSeenMs: isNaN(lastSeenMs) ? null : lastSeenMs,
       cracked: cracked,
       whitelisted: whitelisted,
+      category: serverCategory({ motd: motd, cracked: cracked }),
       favicon: sanitizeFavicon(record.favicon),
       haystack: haystack,
     };
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Player index (names sampled from server status responses)          */
+  /* ------------------------------------------------------------------ */
+
+  function buildPlayerIndex() {
+    var byName = {};
+    data.all.forEach(function (server, index) {
+      server.playersSample.forEach(function (name) {
+        var entry = byName[name];
+        if (!entry) entry = byName[name] = { servers: [], online: 0 };
+        entry.servers.push(index);
+        if (server.playersOnline > 0) entry.online += 1;
+      });
+    });
+    data.players = byName;
+    data.playerNames = Object.keys(byName).sort(function (a, b) {
+      return a.toLowerCase().localeCompare(b.toLowerCase());
+    });
   }
 
   function loadData() {
@@ -411,6 +472,7 @@
         data.generatedAt = payload && payload.generated_at ? payload.generated_at : null;
         data.example = !!(payload && payload.example === true);
         data.all = raw.map(normalizeServer);
+        buildPlayerIndex();
         return data;
       })
       .catch(function (error) {
@@ -685,6 +747,18 @@
     return item;
   }
 
+  function playerChip(name, server) {
+    var card = linkEl("player.html?player=" + encodeURIComponent(name), "server-card");
+    var head = elem("div", "card-head");
+    head.appendChild(elem("span", "card-addr", name));
+    head.appendChild(elem("span", "card-sub", "Seen on " + (server.address || server.ip || "Unknown address")));
+    card.appendChild(head);
+    var foot = elem("div", "card-foot");
+    foot.appendChild(elem("span", "card-players", formatNum(server.playersOnline || 0) + " online"));
+    card.appendChild(foot);
+    return card;
+  }
+
   /* ------------------------------------------------------------------ */
   /* Home                                                                */
   /* ------------------------------------------------------------------ */
@@ -753,6 +827,37 @@
         });
       }
     }
+
+    var onlinePlayers = [];
+    all.forEach(function (server) {
+      if (server.playersOnline > 0) {
+        server.playersSample.forEach(function (name) {
+          onlinePlayers.push({ name: name, server: server });
+        });
+      }
+    });
+    shuffle(onlinePlayers);
+    var seen = {};
+    var picks = [];
+    for (var i = 0; i < onlinePlayers.length && picks.length < 6; i++) {
+      var pick = onlinePlayers[i];
+      if (seen[pick.name]) continue;
+      seen[pick.name] = true;
+      picks.push(pick);
+    }
+    var grid = $("player-spotlight");
+    var empty = $("player-spotlight-empty");
+    if (grid) {
+      grid.innerHTML = "";
+      if (!picks.length) {
+        if (empty) empty.hidden = false;
+      } else {
+        if (empty) empty.hidden = true;
+        picks.forEach(function (pick) {
+          grid.appendChild(playerChip(pick.name, pick.server));
+        });
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ */
@@ -779,6 +884,7 @@
     searchState.software = params.get("software") || "";
     searchState.version = params.get("version") || "";
     searchState.country = (params.get("country") || "").toUpperCase();
+    searchState.category = params.get("category") || "";
     searchState.onlineOnly = params.get("online") === "1" || params.get("online") === "true";
     searchState.minPlayers = parseCount(params.get("min_players"));
     searchState.maxPlayers = parseCount(params.get("max_players"));
@@ -797,6 +903,7 @@
     if (searchState.software) params.set("software", searchState.software);
     if (searchState.version) params.set("version", searchState.version);
     if (searchState.country) params.set("country", searchState.country);
+    if (searchState.category) params.set("category", searchState.category);
     if (searchState.onlineOnly) params.set("online", "1");
     if (searchState.minPlayers != null) params.set("min_players", String(searchState.minPlayers));
     if (searchState.maxPlayers != null) params.set("max_players", String(searchState.maxPlayers));
@@ -915,6 +1022,18 @@
         return countryFlag(code) + " " + (countryName(code) || code);
       }
     );
+    fillSelect(
+      els.category,
+      uniqueSorted(
+        data.all.map(function (server) {
+          return server.category;
+        })
+      ).filter(Boolean),
+      "Any category",
+      function (key) {
+        return CATEGORY_LABELS[key] || key;
+      }
+    );
   }
 
   function applyControlsFromState() {
@@ -930,6 +1049,7 @@
       searchState.country,
       searchState.country ? countryFlag(searchState.country) + " " + (countryName(searchState.country) || searchState.country) : ""
     );
+    ensureSelectValue(els.category, searchState.category, CATEGORY_LABELS[searchState.category] || searchState.category);
     els.onlineOnly.checked = searchState.onlineOnly;
     els.minPlayers.value = searchState.minPlayers != null ? String(searchState.minPlayers) : "";
     els.maxPlayers.value = searchState.maxPlayers != null ? String(searchState.maxPlayers) : "";
@@ -966,6 +1086,7 @@
       else if (target.id === "software") searchState.software = target.value;
       else if (target.id === "version") searchState.version = target.value;
       else if (target.id === "country") searchState.country = target.value;
+      else if (target.id === "category") searchState.category = target.value;
       else if (target.id === "online-only") searchState.onlineOnly = target.checked;
       else return;
       searchState.page = 1;
@@ -1003,6 +1124,7 @@
       searchState.software = "";
       searchState.version = "";
       searchState.country = "";
+      searchState.category = "";
       searchState.onlineOnly = false;
       searchState.minPlayers = null;
       searchState.maxPlayers = null;
@@ -1036,6 +1158,7 @@
       if (searchState.software && server.software !== searchState.software) return false;
       if (searchState.version && server.version !== searchState.version) return false;
       if (searchState.country && server.country !== searchState.country) return false;
+      if (searchState.category && server.category !== searchState.category) return false;
       if (searchState.onlineOnly && !(server.playersOnline > 0)) return false;
       var online = server.playersOnline == null ? 0 : server.playersOnline;
       if (searchState.minPlayers != null && online < searchState.minPlayers) return false;
@@ -1183,6 +1306,7 @@
     els.software = $("software");
     els.version = $("version");
     els.country = $("country");
+    els.category = $("category");
     els.onlineOnly = $("online-only");
     els.minPlayers = $("min-players");
     els.maxPlayers = $("max-players");
@@ -1201,6 +1325,318 @@
     bindSearchEvents();
     renderSearch();
     writeSearchQuery();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Players                                                             */
+  /* ------------------------------------------------------------------ */
+
+  var playerState = {
+    query: "",
+    onlineOnly: false,
+    page: 1,
+  };
+
+  function readPlayerQuery() {
+    var params = new URLSearchParams(window.location.search);
+    playerState.query = params.get("q") || "";
+    playerState.onlineOnly = params.get("online") === "1" || params.get("online") === "true";
+    var page = parseInt(params.get("page") || "1", 10);
+    playerState.page = !isNaN(page) && page > 0 ? page : 1;
+  }
+
+  function writePlayerQuery() {
+    var params = new URLSearchParams();
+    if (playerState.query) params.set("q", playerState.query);
+    if (playerState.onlineOnly) params.set("online", "1");
+    if (playerState.page > 1) params.set("page", String(playerState.page));
+    var query = params.toString();
+    var next = window.location.pathname + (query ? "?" + query : "") + window.location.hash;
+    var current = window.location.pathname + window.location.search + window.location.hash;
+    if (next !== current) history.replaceState(null, "", next);
+  }
+
+  function filterPlayers() {
+    var query = playerState.query.trim().toLowerCase();
+    return data.playerNames.filter(function (name) {
+      if (query && name.toLowerCase().indexOf(query) === -1) return false;
+      var entry = data.players[name];
+      if (playerState.onlineOnly && !(entry && entry.online > 0)) return false;
+      return true;
+    });
+  }
+
+  function playerItem(name) {
+    var entry = data.players[name];
+    var row = elem("li", "player");
+    var nameNode = elem("span", "player-name", name);
+    row.appendChild(nameNode);
+    var meta = elem("div", "player-meta");
+    meta.appendChild(
+      elem("span", "player-count", formatNum(entry.count) + " server" + (entry.count === 1 ? "" : "s"))
+    );
+    if (entry.online > 0) {
+      meta.appendChild(elem("span", "player-online badge badge-online-mode", entry.online + " online now"));
+    }
+    row.appendChild(meta);
+    row.appendChild(
+      linkEl("player.html?player=" + encodeURIComponent(name), "btn btn-view", "Servers")
+    );
+    return row;
+  }
+
+  function renderPlayers() {
+    var names = filterPlayers();
+    names.sort(function (a, b) {
+      var aEntry = data.players[a];
+      var bEntry = data.players[b];
+      var cmp = bEntry.count - aEntry.count;
+      if (cmp !== 0) return cmp;
+      return a.toLowerCase().localeCompare(b.toLowerCase());
+    });
+    var pages = Math.max(1, Math.ceil(names.length / PAGE_SIZE) || 1);
+    if (playerState.page > pages) playerState.page = pages;
+    if (playerState.page < 1) playerState.page = 1;
+
+    var start = (playerState.page - 1) * PAGE_SIZE;
+    var pageItems = names.slice(start, start + PAGE_SIZE);
+
+    var count = $("player-results-count");
+    if (count) {
+      count.innerHTML = "";
+      if (!names.length) {
+        count.appendChild(elem("strong", "", "0"));
+        count.appendChild(document.createTextNode(" of " + formatNum(data.playerNames.length) + " players"));
+      } else {
+        count.appendChild(elem("strong", "", formatNum(names.length)));
+        count.appendChild(
+          document.createTextNode(
+            " of " + formatNum(data.playerNames.length) + " players  ·  showing " +
+            formatNum(start + 1) + "–" + formatNum(start + pageItems.length)
+          )
+        );
+      }
+    }
+
+    var list = $("player-results-list");
+    if (list) {
+      list.innerHTML = "";
+      if (!pageItems.length) {
+        var empty = elem("li", "empty-state");
+        empty.appendChild(elem("strong", "", "No players match"));
+        empty.appendChild(document.createTextNode("Try a broader search or clear the filters."));
+        list.appendChild(empty);
+      } else {
+        var fragment = document.createDocumentFragment();
+        pageItems.forEach(function (name) {
+          fragment.appendChild(playerItem(name));
+        });
+        list.appendChild(fragment);
+      }
+    }
+
+    renderPlayerPagination(pages);
+  }
+
+  function renderPlayerPagination(pages) {
+    var node = $("player-pagination");
+    if (!node) return;
+    node.innerHTML = "";
+    if (pages <= 1) return;
+
+    function addButton(label, page, options) {
+      options = options || {};
+      var button = elem("button", "btn", label);
+      button.type = "button";
+      if (options.disabled) button.disabled = true;
+      else button.setAttribute("data-page", String(page));
+      if (options.current) button.setAttribute("aria-current", "page");
+      if (options.aria) button.setAttribute("aria-label", options.aria);
+      node.appendChild(button);
+    }
+
+    addButton("Prev", playerState.page - 1, { disabled: playerState.page <= 1, aria: "Previous page" });
+    pageWindow(playerState.page, pages).forEach(function (page) {
+      if (page === "…") {
+        var ellipsis = elem("span", "page-ellipsis", "…");
+        ellipsis.setAttribute("aria-hidden", "true");
+        node.appendChild(ellipsis);
+      } else {
+        addButton(String(page), page, { current: page === playerState.page, aria: "Page " + page });
+      }
+    });
+    addButton("Next", playerState.page + 1, { disabled: playerState.page >= pages, aria: "Next page" });
+  }
+
+  function bindPlayerEvents() {
+    var search = $("player-search");
+    var form = $("player-filters-form");
+    var clear = $("clear-player-filters");
+    var onlineOnly = $("player-online-only");
+    var pagination = $("player-pagination");
+
+    if (search) {
+      search.addEventListener("input", function () {
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(function () {
+          playerState.query = search.value;
+          playerState.page = 1;
+          writePlayerQuery();
+          renderPlayers();
+        }, SEARCH_DEBOUNCE_MS);
+      });
+    }
+    if (form) {
+      form.addEventListener("change", function (event) {
+        var target = event.target;
+        if (!target) return;
+        if (target.id === "player-online-only") {
+          playerState.onlineOnly = target.checked;
+          playerState.page = 1;
+          writePlayerQuery();
+          renderPlayers();
+        }
+      });
+    }
+    if (clear) {
+      clear.addEventListener("click", function () {
+        playerState.query = "";
+        playerState.onlineOnly = false;
+        playerState.page = 1;
+        if (search) search.value = "";
+        if (onlineOnly) onlineOnly.checked = false;
+        writePlayerQuery();
+        renderPlayers();
+      });
+    }
+    if (pagination) {
+      pagination.addEventListener("click", function (event) {
+        var button = event.target.closest("[data-page]");
+        if (!button) return;
+        var page = Number(button.getAttribute("data-page"));
+        if (!page || page === playerState.page) return;
+        playerState.page = page;
+        writePlayerQuery();
+        renderPlayers();
+        var results = $("results");
+        if (results) results.scrollIntoView({ block: "start" });
+      });
+    }
+  }
+
+  function initPlayers() {
+    readPlayerQuery();
+    bindPlayerEvents();
+    renderPlayers();
+    writePlayerQuery();
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Player detail                                                       */
+  /* ------------------------------------------------------------------ */
+
+  function initPlayerPage() {
+    var player = decodeURIComponent(new URLSearchParams(window.location.search).get("player") || "");
+    var view = $("player-view");
+    var missing = $("player-missing");
+    var crumb = $("crumb-player");
+    var heading = $("detail-player");
+    var meta = $("detail-player-meta");
+    var list = $("detail-servers-list");
+    var section = $("servers-section");
+
+    if (crumb) crumb.textContent = player || "Player";
+    if (!player || !data.players[player]) {
+      if (view) view.hidden = true;
+      if (missing) missing.hidden = false;
+      setText("missing-player", player || "(no player given)");
+      document.title = "Player not found — The MineScanner";
+      return;
+    }
+
+    var entry = data.players[player];
+    if (view) view.hidden = false;
+    if (missing) missing.hidden = true;
+    document.title = player + " — The MineScanner";
+    if (heading) heading.textContent = player;
+    if (meta) {
+      meta.innerHTML = "";
+      meta.appendChild(badge("badge-seen", formatNum(entry.count) + " server" + (entry.count === 1 ? "" : "s")));
+      if (entry.online > 0) {
+        meta.appendChild(badge("badge-online-mode", entry.online + " online now"));
+      }
+    }
+
+    if (list && section) {
+      var servers = entry.servers
+        .map(function (index) {
+          return data.all[index];
+        })
+        .sort(function (a, b) {
+          return (b.playersOnline || 0) - (a.playersOnline || 0);
+        });
+
+      list.innerHTML = "";
+      if (!servers.length) {
+        section.hidden = true;
+      } else {
+        section.hidden = false;
+        servers.forEach(function (server) {
+          var row = elem("li", "server");
+          var main = elem("div", "server-main");
+          var top = elem("div", "server-top");
+          var link = linkEl(serverHref(server), "server-addr", server.address || server.ip || "Unknown address");
+          top.appendChild(link);
+          var copy = elem("button", "btn btn-copy", "Copy IP");
+          copy.type = "button";
+          copy.setAttribute("data-copy", server.address || "");
+          copy.setAttribute("aria-label", "Copy address " + (server.address || ""));
+          copy.disabled = !server.address;
+          top.appendChild(copy);
+          main.appendChild(top);
+          var sub = [server.software, server.version].filter(Boolean).join(" · ");
+          if (sub) main.appendChild(elem("span", "card-sub", sub));
+          main.appendChild(metaBadges(server));
+          row.appendChild(main);
+          var stats = elem("div", "server-stats");
+          stats.appendChild(elem("div", "player-count", playerText(server)));
+          stats.appendChild(playerBar(server));
+          row.appendChild(stats);
+          list.appendChild(row);
+        });
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Categories                                                          */
+  /* ------------------------------------------------------------------ */
+
+  function initCategories() {
+    var list = $("category-list");
+    var total = $("category-total");
+    if (!list) return;
+    var counts = {};
+    data.all.forEach(function (server) {
+      var key = server.category || "uncategorized";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    var keys = Object.keys(counts).sort(function (a, b) {
+      return counts[b] - counts[a] || a.localeCompare(b);
+    });
+    if (total) total.textContent = formatNum(data.all.length);
+    list.innerHTML = "";
+    keys.forEach(function (key, order) {
+      var item = elem("li", "rank-item");
+      var label = key === "uncategorized" ? "Uncategorized" : (CATEGORY_LABELS[key] || key);
+      var link = linkEl("search.html?category=" + encodeURIComponent(key), "rank-name", label);
+      item.appendChild(elem("span", "rank-index", String(order + 1)));
+      item.appendChild(link);
+      item.appendChild(
+        elem("span", "rank-value", formatNum(counts[key]) + " server" + (counts[key] === 1 ? "" : "s"))
+      );
+      list.appendChild(item);
+    });
   }
 
   /* ------------------------------------------------------------------ */
@@ -1412,6 +1848,9 @@
         wireChrome();
         if (page === "home") renderHome();
         else if (page === "search") initSearch();
+        else if (page === "players") initPlayers();
+        else if (page === "player") initPlayerPage();
+        else if (page === "categories") initCategories();
         else if (page === "server") renderServerPage();
         else if (page === "rankings") renderRankings();
       })

@@ -142,6 +142,8 @@ Options:
 | `--discover-limit N` | `500` | Maximum addresses to take from discovery. |
 | `--discover-timeout SECONDS` | `20` | Timeout for discovery requests. |
 | `--allow-empty` | off | Write the snapshot even when no server responded. |
+| `--history DIR` | off | Also write a dated snapshot copy to `DIR` (default `data/history/`) to keep a scan history. |
+| `--history-keep N` | 30 | Maximum number of history snapshots to keep. |
 | `--audit HOST[:PORT]` | – | Audit a server you own and print weak settings; repeatable. |
 | `--confirm-ownership` | off | Confirm ownership non-interactively (required outside a terminal). |
 | `--min-protocol N` | `765` | Audit warns when a server is older than this protocol level. |
@@ -251,21 +253,31 @@ The site is four static pages sharing one stylesheet and one script:
 - **Home** (`index.html`) — snapshot stats, a random spotlight of servers with players online, the most-played list, and a jump-off into search.
 - **Search** (`search.html`) — the full filter set. Search matches IP, port, MOTD (color codes stripped), version, software and country. Filters cover offline/online mode, whitelist, software, version, country, “has players online,” and min/max online players. Sort by players online, player capacity, last seen or IP, in either direction. Press `/` to focus the box.
 - **Server pages** (`server.html?address=host:port`) — every listing has a page with its favicon, MOTD, full status, copy button, and other servers running the same software.
+- **Players** (`players.html`, `player.html?player=name`) — browse names sampled from server status responses, see which servers a player was seen on, and whether they are online right now.
+- **Categories** (`categories.html`) — servers grouped by MOTD category (Skyblock, Prison, PvP, Bed Wars, Survival, Modded, Factions, Anarchy, Offline-mode/cracked, Uncategorized), filterable from search.
 - **Rankings** (`rankings.html`) — most players online, biggest player caps, and most recently seen, each linking to the server pages.
+- **History** (`history.html`) — dated scan snapshots the scanner wrote with `--history data/history`, showing servers and players online per run.
+- **Ping** (`ping.html`) — how the Server List Ping protocol works and a copy-paste scanner command to ping one server.
 Server pages can also show the player names a server advertised in its own public status response for that scan.
 
-**Copy IP** copies `ip:port` to the clipboard. Search state lives in the **URL query string**, so a view can be bookmarked or shared. Parameters: `q`, `cracked`, `whitelisted`, `software`, `version`, `country`, `online`, `min_players`, `max_players`, `sort` (`players`, `capacity`, `last_seen`, `ip`), `order`, `page`.
+**Copy IP** copies `ip:port` to the clipboard. Search state lives in the **URL query string**, so a view can be bookmarked or shared. Parameters: `q`, `cracked`, `whitelisted`, `software`, `version`, `category`, `country`, `online`, `min_players`, `max_players`, `sort` (`players`, `capacity`, `last_seen`, `ip`), `order`, `page`.
 
 ## Project layout
 
 ```
-index.html           # Home: stats, spotlights, features
+index.html           # Home: stats, spotlights, player spotlight, features
 search.html          # Filterable server search
 server.html          # Per-server detail page (?address=host:port)
+players.html         # Browse players sampled from server status responses
+player.html          # Servers a player was seen on (?player=name)
+categories.html      # Servers grouped by MOTD category
+ping.html            # Server List Ping reference + ping command builder
+history.html         # Scanner run history (data/history/)
 rankings.html        # Leaderboards
 assets/style.css     # Theme
 assets/app.js        # Shared data loading, MOTD rendering, page controllers
 data/servers.json    # Scan snapshot (written by scanner/scan.py)
+data/history/        # Dated scan snapshots (written with --history)
 scanner/scan.py      # Server List Ping scanner
 scanner/discover.py  # Address discovery from public catalogues
 scanner/test_scan.py # Protocol tests against mock servers

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0a0e13" />
+    <meta name="description" content="How to ping a Minecraft server (Server List Ping protocol), with a copy-paste command for the scanner in this repository." />
+    <title>Ping a server — The MineScanner</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230a0e13'/%3E%3Crect x='1' y='1' width='14' height='14' fill='%235d9c3f'/%3E%3Crect x='1' y='10' width='14' height='5' fill='%238a5a32'/%3E%3Crect x='1' y='1' width='14' height='1' fill='%238fc45b'/%3E%3Crect x='1' y='1' width='1' height='14' fill='%238fc45b'/%3E/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@600;700&family=Source+Sans+3:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Code+Pro:wght@500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="assets/style.css" />
+  </head>
+  <body data-page="ping">
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a class="brand" href="index.html" aria-label="The MineScanner home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="34" height="34">
+              <rect width="32" height="32" fill="#111a12" />
+              <rect x="2" y="2" width="28" height="28" fill="#5d9c3f" />
+              <rect x="2" y="20" width="28" height="10" fill="#8a5a32" />
+              <rect x="2" y="2" width="28" height="3" fill="#8fc45b" />
+              <rect x="2" y="2" width="3" height="28" fill="#8fc45b" />
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-name">The MineScanner</span>
+            <span class="brand-tag">Minecraft server index</span>
+          </span>
+        </a>
+        <nav class="nav" aria-label="Main">
+          <a href="index.html">Home</a>
+          <a href="search.html">Search</a>
+          <a href="players.html">Players</a>
+          <a href="categories.html">Categories</a>
+          <a href="rankings.html">Rankings</a>
+          <a href="ping.html" aria-current="page">Ping</a>
+        </nav>
+        <p class="last-updated" id="last-updated">Ping reference</p>
+      </div>
+    </header>
+
+    <div id="example-banner" class="banner banner-warning" hidden role="status">
+      <div class="container">
+        <strong>Example data.</strong>
+        These listings use documentation IP addresses (RFC 5737) and are fictional samples for
+        development only — not real scan results. Do not try to connect to them.
+      </div>
+    </div>
+
+    <main class="container page" id="main">
+      <div class="page-head">
+        <p class="eyebrow">Minecraft server ping</p>
+        <h1>Ping a server</h1>
+        <p class="lede">
+          A Minecraft "ping" is a Server List Ping: a TCP handshake followed by a status request. The
+          server replies with its version, MOTD, player counts and favicon. Browsers can't open raw TCP
+          sockets, so use the scanner in this repository (or any terminal tool) to ping a real server.
+        </p>
+      </div>
+
+      <div class="layout">
+        <aside class="filters-panel" aria-labelledby="ping-form-heading">
+          <div class="filters-head">
+            <h2 id="ping-form-heading">Ping</h2>
+          </div>
+          <form id="ping-form" class="filters-form" autocomplete="off">
+            <div class="field">
+              <label for="ping-address">Server address</label>
+              <input
+                type="text"
+                id="ping-address"
+                name="address"
+                placeholder="play.example.com or 198.51.100.10:25565"
+              />
+              <p class="field-hint">Use host[:port]. Default port is 25565.</p>
+            </div>
+            <div class="field">
+              <label for="ping-protocol">Protocol</label>
+              <input
+                type="number"
+                id="ping-protocol"
+                name="protocol"
+                min="1"
+                max="10000"
+                value="767"
+                inputmode="numeric"
+              />
+              <p class="field-hint">767 = Minecraft 1.21. The scanner sends this in the handshake.</p>
+            </div>
+            <div class="field">
+              <button type="submit" class="btn btn-primary">Show ping command</button>
+            </div>
+          </form>
+        </aside>
+
+        <section class="results-panel" id="ping-result" hidden aria-labelledby="ping-result-heading">
+          <h2 id="ping-result-heading">Command</h2>
+          <pre class="ping-code" id="ping-code"></pre>
+          <button type="button" class="btn btn-primary" id="ping-copy">Copy command</button>
+          <div class="ping-box" id="ping-packets" hidden>
+            <h3>Bytes sent to the server</h3>
+            <pre class="ping-code" id="ping-hex"></pre>
+            <p class="field-hint">
+              Frame 1: handshake (next state = status). Frame 2: status request. The server answers
+              with a JSON status response.
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <section class="section container" aria-labelledby="protocol-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">Protocol</p>
+            <h2 id="protocol-heading">Server List Ping (1.7+)</h2>
+          </div>
+        </div>
+        <div class="feature-grid">
+          <article class="feature">
+            <h3>Handshake → Status</h3>
+            <p>
+              The client opens TCP to the server, sends a handshake packet (protocol, address, port,
+              next state 1 = status), then an empty status request packet (0x00).
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Status response</h3>
+            <p>
+              The server returns JSON with <code>version</code> (name + protocol), <code>players</code>
+              (online/max/sample), <code>description</code> (MOTD), <code>favicon</code> and, for
+              modded servers, <code>modinfo</code>/<code>forgeData</code>.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>Login probe</h3>
+            <p>
+              To tell offline-mode ("cracked") from online-mode, the scanner also sends a Login Start.
+              An Encryption Request means online-mode; Login Success means offline-mode.
+            </p>
+          </article>
+          <article class="feature">
+            <h3>No personal data</h3>
+            <p>
+              The scanner only reads the public status response each server advertises. It never joins
+              as a player and stores nothing beyond what the server publishes.
+            </p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <p>
+          The MineScanner is a non-profit project that scans and publishes Minecraft server
+          listings for the public. Not affiliated with Mojang Studios or Microsoft. Listings are
+          provided as-is.
+        </p>
+        <p class="footer-links">
+          <a href="index.html">Home</a>
+          <span aria-hidden="true">·</span>
+          <a href="search.html">Search</a>
+          <span aria-hidden="true">·</span>
+          <a href="https://github.com/nodnalnodnal/minescanner">Source</a>
+        </p>
+      </div>
+    </footer>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script>
+      (function () {
+        "use strict";
+
+        function encodeVarint(value) {
+          value &= 0xffffffff;
+          var out = [];
+          while (true) {
+            var byte = value & 0x7f;
+            value >>= 7;
+            if (value) out.push(byte | 0x80);
+            else { out.push(byte); break; }
+          }
+          return out;
+        }
+
+        function encodeString(text) {
+          var data = new TextEncoder().encode(text);
+          return encodeVarint(data.length).concat(Array.from(data));
+        }
+
+        function frame(packetId, payload) {
+          var body = encodeVarint(packetId).concat(payload);
+          return encodeVarint(body.length).concat(body);
+        }
+
+        function hex(bytes) {
+          return Array.from(bytes)
+            .map(function (b) { return (b < 16 ? "0" : "") + b.toString(16); })
+            .join(" ");
+        }
+
+        function parseTarget(text) {
+          text = String(text).trim();
+          if (!text) return null;
+          var host = text, port = 25565;
+          if (text.startsWith("[")) {
+            var end = text.indexOf("]");
+            if (end === -1) return null;
+            host = text.slice(1, end);
+            var rest = text.slice(end + 1);
+            if (rest.startsWith(":")) port = Number(rest.slice(1));
+          } else {
+            var colon = text.lastIndexOf(":");
+            if (colon !== -1) {
+              var hostPart = text.slice(0, colon);
+              var portPart = text.slice(colon + 1);
+              if (/^\d+$/.test(portPart)) {
+                host = hostPart; port = Number(portPart);
+              }
+            }
+          }
+          if (!host || !Number.isFinite(port) || port < 1 || port > 65535) return null;
+          return { host: host, port: port };
+        }
+
+        function buildPacketBytes(host, port, protocol) {
+          // Handshake (0x00, next state 1 = status)
+          var handshake = encodeVarint(protocol)
+            .concat(encodeString(host))
+            .concat([(port >> 8) & 0xff, port & 0xff])
+            .concat(encodeVarint(1));
+          var frames = [];
+          frames.push(frame(0x00, handshake));
+          frames.push(frame(0x00, []));
+          return frames;
+        }
+
+        function show(result) {
+          var box = $("ping-result");
+          var code = $("ping-code");
+          var hexBox = $("ping-packets");
+          var hexCode = $("ping-hex");
+          if (!box || !code) return;
+          if (!result) {
+            box.hidden = true;
+            if (hexBox) hexBox.hidden = true;
+            return;
+          }
+          box.hidden = false;
+          code.textContent = result.cmd;
+          if (hexBox) {
+            hexBox.hidden = false;
+            hexCode.textContent = result.hex.join("\n");
+          }
+        }
+
+        function $(id) { return document.getElementById(id); }
+
+        var form = $("ping-form");
+        if (!form) return;
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var address = $("ping-address").value;
+          var protocol = Number($("ping-protocol").value) || 767;
+          var target = parseTarget(address);
+          if (!target) {
+            showToast("Enter a valid address like play.example.com or 198.51.100.10:25565");
+            return;
+          }
+          var frames = buildPacketBytes(target.host, target.port, protocol);
+          var cmd = "python3 scanner/scan.py --seed " + target.host + ":" + target.port +
+            " --protocol " + protocol + " --timeout 5";
+          show({ cmd: cmd, hex: frames.map(function (f) { return hex(f); }) });
+        });
+
+        var copy = $("ping-copy");
+        if (copy) {
+          copy.addEventListener("click", function () {
+            var code = $("ping-code");
+            if (!code || !navigator.clipboard) return;
+            navigator.clipboard.writeText(code.textContent).then(function () {
+              var previous = copy.textContent;
+              copy.textContent = "Copied";
+              setTimeout(function () { copy.textContent = previous; }, 1400);
+            });
+          });
+        }
+
+        function showToast(message) {
+          var toast = $("toast");
+          if (!toast) return;
+          toast.hidden = false;
+          toast.textContent = message;
+          setTimeout(function () { toast.hidden = true; }, 1800);
+        }
+      })();
+    </script>
+  </body>
+</html>

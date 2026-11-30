@@ -40,6 +40,8 @@ DEFAULT_PORT = 25565
 DEFAULT_PROTOCOL = 767  # 1.21; only used for the status handshake
 DEFAULT_OUTPUT = os.path.join("data", "servers.json")
 DEFAULT_OUTPUT_DIR = "data"
+DEFAULT_HISTORY_DIR = os.path.join("data", "history")
+DEFAULT_HISTORY_KEEP = 30
 MAX_CONCURRENCY = 256
 MAX_PACKET_BYTES = 2 * 1024 * 1024
 MAX_FAVICON_BYTES = 1_000_000
@@ -416,6 +418,27 @@ def detect_software(status, version_name):
     return ""
 
 
+def split_software_version(version_name):
+    """Split a server's advertised version name into (software, clean version).
+
+    ``Paper 1.21.4`` becomes ``("Paper", "1.21.4)``; a bare ``1.21.4`` becomes
+    ``("", "1.21.4")``. Only a leading software token is split off, so server
+    slogans in the version string (for example ``1.20.4 [Roguelite]``) are
+    preserved as the version.
+    """
+    name = (version_name or "").strip()
+    if not name:
+        return "", ""
+    core = name.strip("[]() ").strip()
+    for canonical, needles in SOFTWARE_HINTS:
+        for needle in needles:
+            match = re.match(r"(?i)^" + re.escape(needle) + r"[\s\-:_/]+", core)
+            if match:
+                rest = core[match.end():].strip()
+                return canonical, rest or name
+    return "", name
+
+
 def sanitize_favicon(value):
     if not isinstance(value, str):
         return ""
@@ -601,6 +624,7 @@ def scan_target(host, port, args, scanned_at, hints=None):
         version = {}
     version_name = version.get("name")
     version_name = " ".join(version_name.split()) if isinstance(version_name, str) else ""
+    hinted_software, clean_version = split_software_version(version_name)
 
     players = status.get("players")
     if not isinstance(players, dict):
@@ -609,7 +633,9 @@ def scan_target(host, port, args, scanned_at, hints=None):
     record = {"ip": host}
     if port != DEFAULT_PORT:
         record["port"] = port
-    if version_name:
+    if clean_version:
+        record["version"] = clean_version
+    elif version_name:
         record["version"] = version_name
 
     motd = flatten_motd(status.get("description"))
@@ -648,6 +674,8 @@ def scan_target(host, port, args, scanned_at, hints=None):
             record["cracked"] = True
 
     software = detect_software(status, version_name)
+    if not software and hinted_software:
+        software = hinted_software
     if not software and hints:
         software = hints.get("software") or ""
     if software:
@@ -979,6 +1007,22 @@ def build_parser():
         help="write the snapshot even when no server responded",
     )
     parser.add_argument(
+        "--history",
+        metavar="DIR",
+        default=None,
+        help=(
+            "also write a dated snapshot copy to DIR (default: %s) to keep a "
+            "scan history; off by default" % DEFAULT_HISTORY_DIR
+        ),
+    )
+    parser.add_argument(
+        "--history-keep",
+        type=int,
+        default=DEFAULT_HISTORY_KEEP,
+        metavar="N",
+        help="maximum number of history snapshots to keep (default: %(default)s)",
+    )
+    parser.add_argument(
         "--audit",
         action="append",
         metavar="HOST[:PORT]",
@@ -1117,6 +1161,64 @@ def main(argv=None):
         return 1
 
     write_json(args.output, payload)
+
+    if args.history:
+        keep = max(0, args.history_keep)
+        os.makedirs(args.history, exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        history_path = os.path.join(args.history, "servers-%s.json" % stamp)
+        write_json(history_path, payload)
+        if keep > 0:
+            snaps = sorted(
+                (
+                    os.path.join(args.history, name)
+                    for name in os.listdir(args.history)
+                    if name.startswith("servers-") and name.endswith(".json")
+                ),
+                key=os.path.getmtime,
+            )
+            for old in snaps[:-keep]:
+                try:
+                    os.unlink(old)
+                except OSError:
+                    pass
+
+        # Rebuild the history index so the history page can list snapshots.
+        try:
+            snaps = sorted(
+                (
+                    os.path.join(args.history, name)
+                    for name in os.listdir(args.history)
+                    if name.startswith("servers-") and name.endswith(".json")
+                ),
+                key=os.path.getmtime,
+            )
+            index = []
+            for path in snaps:
+                try:
+                    with open(path, encoding="utf-8") as handle:
+                        snap = json.load(handle)
+                except (OSError, ValueError):
+                    continue
+                servers = snap.get("servers") if isinstance(snap, dict) else snap
+                servers = servers or []
+                online = sum((server or {}).get("players_online") or 0 for server in servers)
+                index.append(
+                    {
+                        "file": os.path.basename(path),
+                        "generated_at": snap.get("generated_at") if isinstance(snap, dict) else None,
+                        "servers": len(servers),
+                        "players_online": online,
+                    }
+                )
+            index.sort(
+                key=lambda item: item.get("generated_at") or "", reverse=True
+            )
+            write_json(os.path.join(args.history, "index.json"), {"snapshots": index})
+        except OSError:
+            pass
+        print("also wrote %s" % history_path)
+
     print(
         "%d of %d servers responded; wrote %s"
         % (len(results), total, args.output)
