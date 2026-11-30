@@ -1405,7 +1405,7 @@ fieldset.field {
   box-shadow: var(--shadow);
 }
 
-/* Player sample / prose ------------------------------------------------ */
+/* Player sample -------------------------------------------------------- */
 
 .section-note {
   margin: 0 0 0.8rem;
@@ -1430,34 +1430,6 @@ fieldset.field {
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: 999px;
-}
-
-.prose {
-  max-width: 820px;
-  padding-top: 2rem;
-}
-
-.prose h2 {
-  font-size: 1.15rem;
-  margin-bottom: 0.6rem;
-}
-
-.prose p,
-.prose li {
-  color: var(--muted);
-}
-
-.prose ul {
-  margin: 0 0 1rem;
-  padding-left: 1.15rem;
-}
-
-.prose li {
-  margin-bottom: 0.55rem;
-}
-
-.prose strong {
-  color: var(--text);
 }
 
 /* Responsive ----------------------------------------------------------- */
