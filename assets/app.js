@@ -15,6 +15,7 @@
     software: "",
     version: "",
     category: "",
+    griefability: "",
     country: "",
     onlineOnly: false,
     minPlayers: null,
@@ -74,6 +75,12 @@
     cracked: "Offline-mode (cracked)",
   };
 
+  var GRIEF_LABELS = {
+    high: "High griefability",
+    medium: "Medium griefability",
+    low: "Low griefability",
+  };
+
   function serverCategory(server) {
     var motd = stripMotd(server.motd || "").toLowerCase();
     for (var i = 0; i < CATEGORY_KEYWORDS.length; i++) {
@@ -84,6 +91,32 @@
     }
     if (server.cracked === true) return "cracked";
     return "";
+  }
+
+  /* Griefability rating based on publicly advertised server settings.
+   * Higher = easier to grief (offline-mode lets anyone join as any name;
+   * no whitelist means no allow-list). Cracked + no-whitelist is highest. */
+  function griefabilityScore(cracked, whitelisted) {
+    var score = 0;
+    if (cracked === true) score += 50;
+    else if (cracked === false) score -= 10;
+    if (whitelisted === false) score += 30;
+    else if (whitelisted === true) score -= 20;
+    if (score < 0) score = 0;
+    if (score > 100) score = 100;
+    return score;
+  }
+
+  function griefabilityLabel(score) {
+    if (score >= 60) return "High";
+    if (score >= 30) return "Medium";
+    return "Low";
+  }
+
+  function griefabilityClass(score) {
+    if (score >= 60) return "badge-cracked";
+    if (score >= 30) return "badge-version";
+    return "badge-open";
   }
 
   /* ------------------------------------------------------------------ */
@@ -436,6 +469,7 @@
       cracked: cracked,
       whitelisted: whitelisted,
       category: serverCategory({ motd: motd, cracked: cracked }),
+      griefability: griefabilityScore(cracked, whitelisted),
       favicon: sanitizeFavicon(record.favicon),
       haystack: haystack,
     };
@@ -676,6 +710,7 @@
     if (server.country) {
       meta.appendChild(badge("badge-country", countryFlag(server.country) + " " + server.country));
     }
+    meta.appendChild(badge("badge-grief", griefabilityLabel(server.griefability) + " grief"));
     meta.appendChild(seenBadge(server));
     return meta;
   }
@@ -699,6 +734,7 @@
     if (server.country) {
       meta.appendChild(badge("badge-country", countryFlag(server.country) + " " + server.country));
     }
+    meta.appendChild(badge("badge-grief", griefabilityLabel(server.griefability) + " grief"));
     card.appendChild(meta);
 
     var foot = elem("div", "card-foot");
@@ -727,6 +763,9 @@
     main.appendChild(renderMotd(server.motd));
     main.appendChild(metaBadges(server));
     row.appendChild(main);
+
+    var grief = elem("span", "badge badge-grief", griefabilityLabel(server.griefability) + " grief");
+    main.appendChild(grief);
 
     var stats = elem("div", "server-stats");
     stats.appendChild(elem("div", "player-count", playerText(server)));
@@ -885,6 +924,7 @@
     searchState.version = params.get("version") || "";
     searchState.country = (params.get("country") || "").toUpperCase();
     searchState.category = params.get("category") || "";
+    searchState.griefability = params.get("griefability") || "";
     searchState.onlineOnly = params.get("online") === "1" || params.get("online") === "true";
     searchState.minPlayers = parseCount(params.get("min_players"));
     searchState.maxPlayers = parseCount(params.get("max_players"));
@@ -904,6 +944,7 @@
     if (searchState.version) params.set("version", searchState.version);
     if (searchState.country) params.set("country", searchState.country);
     if (searchState.category) params.set("category", searchState.category);
+    if (searchState.griefability) params.set("griefability", searchState.griefability);
     if (searchState.onlineOnly) params.set("online", "1");
     if (searchState.minPlayers != null) params.set("min_players", String(searchState.minPlayers));
     if (searchState.maxPlayers != null) params.set("max_players", String(searchState.maxPlayers));
@@ -1050,6 +1091,7 @@
       searchState.country ? countryFlag(searchState.country) + " " + (countryName(searchState.country) || searchState.country) : ""
     );
     ensureSelectValue(els.category, searchState.category, CATEGORY_LABELS[searchState.category] || searchState.category);
+    ensureSelectValue(els.griefability, searchState.griefability, GRIEF_LABELS[searchState.griefability] || searchState.griefability);
     els.onlineOnly.checked = searchState.onlineOnly;
     els.minPlayers.value = searchState.minPlayers != null ? String(searchState.minPlayers) : "";
     els.maxPlayers.value = searchState.maxPlayers != null ? String(searchState.maxPlayers) : "";
@@ -1087,6 +1129,7 @@
       else if (target.id === "version") searchState.version = target.value;
       else if (target.id === "country") searchState.country = target.value;
       else if (target.id === "category") searchState.category = target.value;
+      else if (target.id === "griefability") searchState.griefability = target.value;
       else if (target.id === "online-only") searchState.onlineOnly = target.checked;
       else return;
       searchState.page = 1;
@@ -1159,6 +1202,12 @@
       if (searchState.version && server.version !== searchState.version) return false;
       if (searchState.country && server.country !== searchState.country) return false;
       if (searchState.category && server.category !== searchState.category) return false;
+      if (searchState.griefability) {
+        var gScore = server.griefability || 0;
+        if (searchState.griefability === "high" && gScore < 60) return false;
+        if (searchState.griefability === "medium" && (gScore < 30 || gScore >= 60)) return false;
+        if (searchState.griefability === "low" && gScore >= 30) return false;
+      }
       if (searchState.onlineOnly && !(server.playersOnline > 0)) return false;
       var online = server.playersOnline == null ? 0 : server.playersOnline;
       if (searchState.minPlayers != null && online < searchState.minPlayers) return false;
@@ -1307,6 +1356,7 @@
     els.version = $("version");
     els.country = $("country");
     els.category = $("category");
+    els.griefability = $("griefability");
     els.onlineOnly = $("online-only");
     els.minPlayers = $("min-players");
     els.maxPlayers = $("max-players");
@@ -1694,6 +1744,7 @@
       if (server.country) {
         badges.appendChild(badge("badge-country", countryFlag(server.country) + " " + (countryName(server.country) || server.country)));
       }
+      badges.appendChild(badge("badge-grief", griefabilityLabel(server.griefability) + " grief"));
       badges.appendChild(seenBadge(server));
     }
 

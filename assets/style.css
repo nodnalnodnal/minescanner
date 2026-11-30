@@ -1161,6 +1161,12 @@ fieldset.field {
   padding-left: 0.15rem;
 }
 
+.badge-grief {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 650;
+}
+
 .server-stats {
   display: flex;
   flex-direction: column;
