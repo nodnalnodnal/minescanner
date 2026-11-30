@@ -141,6 +141,9 @@ Options:
 | `--discover-limit N` | `500` | Maximum addresses to take from discovery. |
 | `--discover-timeout SECONDS` | `20` | Timeout for discovery requests. |
 | `--allow-empty` | off | Write the snapshot even when no server responded. |
+| `--audit HOST[:PORT]` | – | Audit a server you own and print weak settings; repeatable. |
+| `--confirm-ownership` | off | Confirm ownership non-interactively (required outside a terminal). |
+| `--min-protocol N` | `765` | Audit warns when a server is older than this protocol level. |
 | `--no-mode-detection` | off | Skip the login probe, leaving cracked/online-mode unknown. |
 | `--probe-name NAME` | `MineScanProbe` | Username sent by the login probe. |
 | `--verbose` | off | List every failed address and probe error. |
@@ -183,6 +186,34 @@ listings can reach several megabytes.
 ```bash
 python3 scanner/scan.py --discover minecraft-java-servers --rescan data/servers.json
 ```
+
+### Auditing your own servers
+
+`--audit` is a separate mode for servers you operate. It reports the settings
+that most often get a server abused — offline/cracked mode, no whitelist, and an
+outdated protocol — and never writes `data/servers.json`:
+
+```bash
+python3 scanner/scan.py --audit play.example.com --confirm-ownership
+```
+
+Audit targets must be named explicitly: the mode refuses to run with
+`--discover`, `--rescan`, `--seed` or `--seeds`, so it cannot be pointed at
+servers found elsewhere. It also requires an ownership confirmation — pass
+`--confirm-ownership`, or answer the prompt when running in a terminal.
+
+Checks:
+
+- **offline-mode** — the login probe completed without Mojang authentication,
+  so anyone can connect under any username.
+- **no-whitelist** — the probe reached the server without a whitelist check.
+  Whitelist detection is a heuristic: a whitelist refusal is reported as
+  enabled, and online-mode servers cannot be tested before authentication.
+- **old-version** — the advertised protocol is below `--min-protocol`
+  (default `765`, Minecraft 1.20.4).
+
+Exit status is `0` when nothing was flagged, `1` when there are warnings or an
+unreachable target, and `2` for usage or confirmation problems.
 
 ### Tests
 

@@ -444,5 +444,136 @@ class DiscoveryMergeTests(unittest.TestCase):
         self.assertEqual(merged[("b.example.com", 25566)]["software"], "Fabric")
 
 
+class _TtyStringIO(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class AuditTests(unittest.TestCase):
+    def run_audit(self, *argv):
+        out = io.StringIO()
+        err = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = scan.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_offline_server_reports_weak_settings(self):
+        with MockMinecraftServer("offline") as server:
+            code, text, _err = self.run_audit(
+                "--audit",
+                "127.0.0.1:%d" % server.port,
+                "--confirm-ownership",
+                "--timeout",
+                "3",
+            )
+
+        self.assertEqual(code, 1)
+        self.assertIn("mode: offline", text)
+        self.assertIn("whitelist: not enforced", text)
+        self.assertIn("offline-mode", text)
+        self.assertIn("no-whitelist", text)
+        self.assertIn("Paper", text)
+
+    def test_whitelist_refusal_is_not_flagged(self):
+        with MockMinecraftServer("kick") as server:
+            code, text, _err = self.run_audit(
+                "--audit",
+                "127.0.0.1:%d" % server.port,
+                "--confirm-ownership",
+                "--timeout",
+                "3",
+            )
+
+        self.assertEqual(code, 0)
+        self.assertIn("whitelist: enabled", text)
+        self.assertNotIn("no-whitelist", text)
+        self.assertIn("no weak settings detected", text)
+
+    def test_online_mode_is_not_flagged_as_offline(self):
+        with MockMinecraftServer("online") as server:
+            code, text, _err = self.run_audit(
+                "--audit",
+                "127.0.0.1:%d" % server.port,
+                "--confirm-ownership",
+                "--timeout",
+                "3",
+            )
+
+        self.assertEqual(code, 0)
+        self.assertIn("mode: online", text)
+        self.assertIn("undetermined", text)
+
+    def test_old_version_warns(self):
+        with MockMinecraftServer("kick") as server:
+            code, text, _err = self.run_audit(
+                "--audit",
+                "127.0.0.1:%d" % server.port,
+                "--confirm-ownership",
+                "--timeout",
+                "3",
+                "--min-protocol",
+                "800",
+            )
+
+        self.assertEqual(code, 1)
+        self.assertIn("old-version", text)
+
+    def test_requires_confirmation(self):
+        with mock.patch("sys.stdin", io.StringIO()):
+            code, _text, err = self.run_audit("--audit", "127.0.0.1:1", "--timeout", "1")
+
+        self.assertEqual(code, 2)
+        self.assertIn("ownership confirmation", err)
+
+    def test_confirmation_prompt(self):
+        sink = io.StringIO()
+        self.assertTrue(scan.confirm_ownership(1, False, _TtyStringIO("yes\n"), sink))
+        self.assertFalse(scan.confirm_ownership(1, False, _TtyStringIO("no\n"), sink))
+        self.assertFalse(scan.confirm_ownership(1, False, io.StringIO("yes\n"), sink))
+        self.assertTrue(scan.confirm_ownership(1, True, io.StringIO(""), sink))
+
+    def test_rejects_discovery_together(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as caught:
+                scan.main(
+                    [
+                        "--audit",
+                        "127.0.0.1:1",
+                        "--confirm-ownership",
+                        "--discover",
+                        "minecraft-java-servers",
+                    ]
+                )
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_unreachable_target_fails_audit(self):
+        code, text, _err = self.run_audit(
+            "--audit",
+            "127.0.0.1:%d" % closed_port(),
+            "--confirm-ownership",
+            "--timeout",
+            "1",
+        )
+
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR: no response", text)
+
+    def test_audit_never_writes_a_snapshot(self):
+        with tempfile.TemporaryDirectory() as tmp, MockMinecraftServer("offline") as server:
+            output = os.path.join(tmp, "servers.json")
+            code, _text, _err = self.run_audit(
+                "--audit",
+                "127.0.0.1:%d" % server.port,
+                "--confirm-ownership",
+                "--timeout",
+                "3",
+                "--output",
+                output,
+            )
+
+            self.assertEqual(code, 1)
+            self.assertFalse(os.path.exists(output))
+
+
 if __name__ == "__main__":
     unittest.main()

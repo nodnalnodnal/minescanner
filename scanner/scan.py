@@ -11,6 +11,7 @@ Examples:
     python3 scanner/scan.py --seeds scanner/seeds.txt
     python3 scanner/scan.py --seed play.example.com --seed 198.51.100.10:25566
     python3 scanner/scan.py --discover minecraft-java-servers --rescan data/servers.json --timeout 8
+    python3 scanner/scan.py --audit play.example.com --confirm-ownership
 
 Seed files hold one address per line: ``host``, ``host:port``, or
 ``[ipv6]:port``. Blank lines and ``#`` comments are ignored.
@@ -42,6 +43,8 @@ DEFAULT_OUTPUT_DIR = "data"
 MAX_CONCURRENCY = 256
 MAX_PACKET_BYTES = 2 * 1024 * 1024
 MAX_FAVICON_BYTES = 1_000_000
+# Audit warns below this protocol level (765 is Minecraft 1.20.4).
+DEFAULT_MIN_AUDIT_PROTOCOL = 765
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Chat colour names -> legacy colour codes.
@@ -668,6 +671,199 @@ def write_json(path, payload):
         raise
 
 
+def confirm_ownership(count, assume_yes, stream, out):
+    """Confirm the operator owns the servers they asked to audit."""
+    if assume_yes:
+        return True
+    if not getattr(stream, "isatty", lambda: False)():
+        return False
+    out.write(
+        "Audit mode reports on servers you own and must not be pointed at "
+        "anyone else's.\n"
+    )
+    out.write("Type 'yes' to confirm ownership of %d server(s): " % count)
+    out.flush()
+    answer = stream.readline().strip().lower()
+    return answer in ("yes", "y")
+
+
+def audit_target(host, port, args):
+    """Collect status and weak-setting findings for one owned server."""
+    result = {
+        "target": format_target(host, port),
+        "reachable": False,
+        "error": "",
+        "version": "",
+        "protocol": None,
+        "players_online": None,
+        "players_max": None,
+        "software": "",
+        "mode": "unknown",
+        "reason": "",
+        "whitelist": None,
+        "issues": [],
+    }
+
+    try:
+        status = fetch_status(host, port, args.protocol, args.timeout)
+    except (OSError, McError, ValueError) as exc:
+        result["error"] = str(exc)
+        return result
+
+    result["reachable"] = True
+
+    version = status.get("version")
+    if not isinstance(version, dict):
+        version = {}
+    version_name = version.get("name")
+    if isinstance(version_name, str):
+        result["version"] = " ".join(version_name.split())
+    protocol = as_int(version.get("protocol"))
+    result["protocol"] = protocol
+
+    players = status.get("players")
+    if not isinstance(players, dict):
+        players = {}
+    result["players_online"] = as_int(players.get("online"))
+    result["players_max"] = as_int(players.get("max"))
+    result["software"] = detect_software(status, result["version"])
+
+    probe_protocol = protocol if protocol and 1 <= protocol <= 10000 else args.protocol
+    try:
+        mode, reason = probe_login_mode(
+            host, port, probe_protocol, args.timeout, args.probe_name
+        )
+    except (OSError, McError):
+        mode, reason = "unknown", None
+    result["mode"] = mode
+    result["reason"] = reason or ""
+
+    whitelist = None
+    if mode == "offline":
+        # The login probe reached the server, so no whitelist stopped it.
+        whitelist = False
+    elif mode == "unknown" and reason and re.search(
+        r"white[\s-]?list", reason, re.IGNORECASE
+    ):
+        whitelist = True
+    result["whitelist"] = whitelist
+
+    if mode == "offline":
+        result["issues"].append(
+            (
+                "offline-mode",
+                "logins are accepted without Mojang authentication "
+                "(offline/cracked mode); anyone can join under any name",
+            )
+        )
+    if whitelist is False:
+        result["issues"].append(
+            ("no-whitelist", "the login probe reached the server without a whitelist check")
+        )
+    if protocol is not None and protocol < args.min_protocol:
+        result["issues"].append(
+            (
+                "old-version",
+                "protocol %d is older than the audit minimum of %d"
+                % (protocol, args.min_protocol),
+            )
+        )
+    return result
+
+
+def format_audit_report(result):
+    lines = ["Audit: %s" % result["target"]]
+    if not result["reachable"]:
+        lines.append("  ERROR: no response (%s)" % result["error"])
+        return "\n".join(lines)
+
+    protocol = result["protocol"]
+    lines.append(
+        "  version: %s (protocol %s)"
+        % (result["version"] or "unknown", protocol if protocol is not None else "unknown")
+    )
+    if result["software"]:
+        lines.append("  software: %s" % result["software"])
+    if result["players_online"] is not None or result["players_max"] is not None:
+        lines.append(
+            "  players: %s / %s"
+            % (
+                "?" if result["players_online"] is None else result["players_online"],
+                "?" if result["players_max"] is None else result["players_max"],
+            )
+        )
+
+    mode_text = {
+        "offline": "offline (no Mojang authentication)",
+        "online": "online (Mojang authentication)",
+        "unknown": "unknown (login probe was inconclusive)",
+    }.get(result["mode"], "unknown")
+    lines.append("  mode: %s" % mode_text)
+
+    whitelist = result["whitelist"]
+    if whitelist is True:
+        lines.append("  whitelist: enabled (login was refused with a whitelist message)")
+    elif whitelist is False:
+        lines.append("  whitelist: not enforced (login probe reached the server)")
+    else:
+        lines.append(
+            "  whitelist: undetermined before authentication; check server.properties"
+        )
+
+    if result["issues"]:
+        lines.append("  warnings:")
+        for code, detail in result["issues"]:
+            lines.append("    - %s: %s" % (code, detail))
+    else:
+        lines.append("  no weak settings detected")
+    return "\n".join(lines)
+
+
+def run_audit(args):
+    targets = []
+    seen = set()
+    for raw in args.audit or []:
+        try:
+            target = parse_target(raw)
+        except ValueError as exc:
+            print("error: --audit %r: %s" % (raw, exc), file=sys.stderr)
+            return 2
+        if not target:
+            continue
+        key = (target[0].lower(), target[1])
+        if key in seen:
+            continue
+        seen.add(key)
+        targets.append(target)
+
+    if not targets:
+        print("error: --audit needs at least one HOST[:PORT]", file=sys.stderr)
+        return 2
+
+    if not confirm_ownership(
+        len(targets), args.confirm_ownership, sys.stdin, sys.stderr
+    ):
+        print(
+            "error: audit mode requires ownership confirmation; pass "
+            "--confirm-ownership (or answer the prompt in a terminal)",
+            file=sys.stderr,
+        )
+        return 2
+
+    results = [audit_target(host, port, args) for host, port in targets]
+    for result in results:
+        print(format_audit_report(result))
+        print()
+
+    issues = sum(len(result["issues"]) for result in results)
+    unreachable = sum(1 for result in results if not result["reachable"])
+    summary = "Audited %d server(s): %d warning(s)" % (len(results), issues)
+    if unreachable:
+        summary += ", %d unreachable" % unreachable
+    print(summary)
+    return 0 if issues == 0 and unreachable == 0 else 1
+
+
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="scan.py",
@@ -758,6 +954,27 @@ def build_parser():
         help="write the snapshot even when no server responded",
     )
     parser.add_argument(
+        "--audit",
+        action="append",
+        metavar="HOST[:PORT]",
+        help=(
+            "audit a server you own and report weak settings (repeatable; "
+            "requires ownership confirmation)"
+        ),
+    )
+    parser.add_argument(
+        "--confirm-ownership",
+        action="store_true",
+        help="confirm you own the audited servers (non-interactive)",
+    )
+    parser.add_argument(
+        "--min-protocol",
+        type=int,
+        default=DEFAULT_MIN_AUDIT_PROTOCOL,
+        metavar="N",
+        help="audit warns below this protocol level (default: %(default)s)",
+    )
+    parser.add_argument(
         "--no-mode-detection",
         action="store_true",
         help="skip the login probe, so cracked/online-mode is left unknown",
@@ -797,6 +1014,17 @@ def main(argv=None):
         parser.error("--discover-timeout must be greater than zero")
     if not 1 <= args.protocol <= 10000:
         parser.error("--protocol is out of range")
+    if not 1 <= args.min_protocol <= 10000:
+        parser.error("--min-protocol is out of range")
+    if args.audit and (
+        args.discover or args.rescan or args.seed or args.seeds or args.allow_empty
+    ):
+        parser.error(
+            "--audit cannot be combined with --discover, --rescan, --seed, "
+            "--seeds or --allow-empty; name the servers you own"
+        )
+    if args.audit:
+        return run_audit(args)
 
     targets, errors = collect_targets(args)
     for message in errors:
