@@ -1,0 +1,72 @@
+name: Scan Minecraft servers
+
+on:
+  schedule:
+    # Every six hours, a few minutes past the hour.
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scan-servers
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run scanner tests
+        run: python3 -m unittest discover -s scanner
+
+      - name: Check for seed addresses
+        id: seeds
+        run: |
+          if grep -qvE '^[[:space:]]*(#|$)' scanner/seeds.txt; then
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+            echo "::warning::scanner/seeds.txt has no active addresses; skipping the scan."
+          fi
+
+      - name: Scan servers
+        id: scan
+        if: steps.seeds.outputs.ready == '1'
+        run: |
+          set +e
+          python3 scanner/scan.py --seeds scanner/seeds.txt --timeout 8 --concurrency 24 --quiet
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "responded=1" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -eq 1 ]; then
+            echo "responded=0" >> "$GITHUB_OUTPUT"
+            echo "::warning::No servers responded; keeping the previous snapshot."
+          else
+            echo "Scanner configuration error (exit $code)." >&2
+            exit "$code"
+          fi
+
+      - name: Commit updated snapshot
+        if: steps.scan.outputs.responded == '1'
+        run: |
+          if git diff --quiet -- data/servers.json; then
+            echo "Snapshot unchanged; nothing to commit."
+            exit 0
+          fi
+          count=$(python3 -c "import json; print(len(json.load(open('data/servers.json'))['servers']))")
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/servers.json
+          git commit -m "Update server snapshot (${count} servers)"
+          git push
