@@ -678,6 +678,32 @@
     return bar;
   }
 
+  function playerAvatar(name, size) {
+    var img = new Image();
+    img.src = "https://api.mineatar.io/head/" + encodeURIComponent(name) + "/" + size + ".png";
+    img.alt = "";
+    img.width = size;
+    img.height = size;
+    img.style.borderRadius = "4px";
+    img.style.objectFit = "cover";
+    img.style.boxShadow = "var(--shadow-sm)";
+    img.onerror = function () {
+      var fallback = elem("div", "player-fallback", String(name.charAt(0)).toUpperCase());
+      fallback.style.width = size + "px";
+      fallback.style.height = size + "px";
+      fallback.style.display = "grid";
+      fallback.style.placeItems = "center";
+      fallback.style.background = "var(--panel-2)";
+      fallback.style.border = "1px solid var(--line)";
+      fallback.style.borderRadius = "4px";
+      fallback.style.fontFamily = "var(--font-mono)";
+      fallback.style.fontSize = Math.round(size * 0.45) + "px";
+      fallback.style.color = "var(--muted)";
+      img.replaceWith(fallback);
+    };
+    return img;
+  }
+
   function playerText(server) {
     if (server.playersOnline == null && server.playersMax == null) return "Players unknown";
     return (
@@ -788,10 +814,13 @@
 
   function playerChip(name, server) {
     var card = linkEl("player.html?player=" + encodeURIComponent(name), "server-card");
+    var top = elem("div", "card-top");
+    top.appendChild(playerAvatar(name, 48));
     var head = elem("div", "card-head");
     head.appendChild(elem("span", "card-addr", name));
     head.appendChild(elem("span", "card-sub", "Seen on " + (server.address || server.ip || "Unknown address")));
-    card.appendChild(head);
+    top.appendChild(head);
+    card.appendChild(top);
     var foot = elem("div", "card-foot");
     foot.appendChild(elem("span", "card-players", formatNum(server.playersOnline || 0) + " online"));
     card.appendChild(foot);
@@ -1419,6 +1448,7 @@
   function playerItem(name) {
     var entry = data.players[name];
     var row = elem("li", "player");
+    row.appendChild(playerAvatar(name, 40));
     var nameNode = elem("span", "player-name", name);
     row.appendChild(nameNode);
     var meta = elem("div", "player-meta");
@@ -1615,6 +1645,13 @@
       if (entry.online > 0) {
         meta.appendChild(badge("badge-online-mode", entry.online + " online now"));
       }
+    }
+
+    var avatarBox = $("detail-player-avatar");
+    if (avatarBox) {
+      avatarBox.innerHTML = "";
+      avatarBox.appendChild(playerAvatar(player, 80));
+      avatarBox.className = "detail-favicon";
     }
 
     if (list && section) {
