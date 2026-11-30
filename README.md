@@ -108,6 +108,85 @@ When publishing real data:
 - Set `"example": false` or drop the field.
 - Use real addresses, not RFC 5737 documentation ranges, unless a listing really is a test record.
 
+## Running the included scanner
+
+`scanner/scan.py` performs the scan described above: it reads a seed list,
+performs a Minecraft Server List Ping against each address, works out the fields
+the site displays, and atomically rewrites `data/servers.json`. It uses only the
+Python 3 standard library (3.8+), so there is nothing to install.
+
+A scheduled GitHub Actions workflow (`.github/workflows/scan.yml`) runs the same
+scan every six hours on the default branch and commits `data/servers.json` only
+when at least one server responded. It needs active addresses in
+`scanner/seeds.txt`; with none, it logs a warning and leaves the snapshot alone.
+
+```bash
+python3 scanner/scan.py --seeds scanner/seeds.txt
+```
+
+Options:
+
+| Flag | Default | Purpose |
+| --- | --- | --- |
+| `--seeds PATH` | `scanner/seeds.txt` | Seed file to read; repeatable. |
+| `--seed HOST[:PORT]` | – | Scan one address from the command line; repeatable. |
+| `--rescan PATH` | – | Also scan every address in an existing snapshot (e.g. `data/servers.json`). |
+| `--output PATH` | `data/servers.json` | Snapshot to write. |
+| `--timeout SECONDS` | `5` | Connect/read timeout per attempt. |
+| `--concurrency N` | `32` | Parallel scans, capped at 256. |
+| `--protocol N` | `767` | Protocol number sent in the status handshake. |
+| `--limit N` | no limit | Scan only the first N addresses (useful for testing). |
+| `--allow-empty` | off | Write the snapshot even when no server responded. |
+| `--no-mode-detection` | off | Skip the login probe, leaving cracked/online-mode unknown. |
+| `--probe-name NAME` | `MineScanProbe` | Username sent by the login probe. |
+| `--verbose` | off | List every failed address and probe error. |
+| `--quiet` | off | Only print the final summary. |
+
+The scanner writes the file atomically and replaces the previous snapshot, as
+recommended above. It never edits `example`, so publishing a real scan removes
+the example-data banner automatically. If no server responds, it refuses to
+write at all and leaves the existing snapshot in place, so a network outage or a
+bad seed list cannot blank the live index; pass `--allow-empty` when you
+deliberately want to publish an empty `servers` array. The exit status is `0`
+when at least one server responded, `1` when none did, and `2` for a usage
+problem — handy for CI.
+
+### Seed list format
+
+`scanner/seeds.txt` holds one address per line: `host`, `host:port`, or
+`[ipv6]:port`. Blank lines and `#` comments are ignored. Add the servers you
+want to scan there, or pass `--seed`/`--rescan` instead. Only scan servers you
+are allowed to probe. SRV records are not followed: if a server only exists as
+an SRV target, list the target host and port explicitly.
+
+### Tests
+
+`scanner/test_scan.py` starts throwaway mock Minecraft servers on loopback and
+exercises the packet handling: status framing, compressed login frames,
+online/offline detection, kicks, chat-component flattening, target parsing, and
+the empty-scan guard. It needs nothing beyond the standard library.
+
+```bash
+python3 -m unittest discover -s scanner
+```
+
+### What the scanner detects
+
+- **Version, MOTD, player counts, favicon** come straight from the status
+  response. Chat components (objects with `text`/`extra`) are flattened to
+  legacy `§` color codes, which the page renders safely.
+- **Cracked (offline-mode)** is determined with a login probe: an Encryption
+  Request means online-mode (`cracked: false`), a Login Success means
+  offline-mode (`cracked: true`). A kick (whitelist, ban, full server) leaves
+  the field out rather than guessing. Disable with `--no-mode-detection`.
+- **Software** is best-effort. It is read from `modinfo`/`forgeData` and from
+  the software name servers put in `version.name` (Paper, Purpur, Fabric,
+  NeoForge, Velocity, and so on). When nothing identifies it, the field is
+  omitted.
+- **Whitelisted** and **country** are *not* detectable from the protocol and are
+  therefore omitted. Extend `scan_target()` if you have another data source for
+  them (for example a GeoIP lookup keyed on `ip`).
+
 ## Using the site
 
 - **Search** matches IP, port, MOTD (color codes stripped), version, software, and country. Press `/` to focus the box.
@@ -122,7 +201,10 @@ When publishing real data:
 index.html           # Page shell
 assets/style.css     # Theme
 assets/app.js        # Search, filters, pagination, MOTD rendering
-data/servers.json    # Scan snapshot (replaced by your backend)
+data/servers.json    # Scan snapshot (written by scanner/scan.py)
+scanner/scan.py      # Server List Ping scanner
+scanner/test_scan.py # Protocol tests against mock servers
+scanner/seeds.txt    # Addresses to scan
 .nojekyll            # Disable Jekyll on GitHub Pages
 README.md            # This file
 ```

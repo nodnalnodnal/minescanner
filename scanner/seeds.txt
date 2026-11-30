@@ -1,0 +1,19 @@
+# The MineScanner seed list
+#
+# One server address per line. Accepted forms:
+#
+#   play.example.com            # default port, 25565
+#   play.example.com:25577      # explicit port
+#   198.51.100.10:25565         # IPv4
+#   [2001:db8::1]:25565         # IPv6 in brackets
+#
+# Blank lines are skipped. Anything after "#" (preceded by whitespace) is a
+# comment. Addresses that do not answer a status ping are dropped from the
+# published snapshot.
+#
+# The examples below are RFC 5737 documentation addresses, so they are left
+# commented out — a first run should not probe imaginary hosts. Replace them
+# with servers you are allowed to scan.
+
+# 203.0.113.10:25565
+# 198.51.100.21:25565
